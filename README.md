@@ -2,8 +2,8 @@
 
 [日本語 (README.ja.md)](./README.ja.md)
 
-> **Status: M1–M3 Implemented on Integration Branch (`0.1.0`, pre-`main` integration)**  
-> **Implemented:** The C++20 reflection editor core library (`imflatbuffers`), 26 host round-trip and boundary tests (`imfb_tests`), and the native SDL3 sample (`imfb_sample`) with pinned `FetchContent` dependencies.  
+> **Status: M1–M3 Implemented (`0.1.0`)**  
+> **Implemented:** The C++20 reflection editor core library (`imflatbuffers`), 26 host round-trip and boundary tests (`imfb_tests`), and the native sample app ([`samples/sdl3/`](./samples/sdl3/README.md)).  
 > **Not yet implemented:** M4 (Emscripten / WebAssembly build, browser `MEMFS` file I/O, CI, and GitHub Pages deployment).
 
 ## Overview
@@ -11,7 +11,7 @@
 **ImFlatBuffers** is a C++20 library that builds a Dear ImGui editor UI at runtime from a FlatBuffers binary schema (`.bfbs`) and a data buffer, then writes edits back by constructing a new FlatBuffer.
 
 * **Runtime schema-driven:** Accepts arbitrary `.bfbs` schemas and data buffers at runtime without recompiling the library or requiring `flatc`-generated C++ object API headers for unknown schemas.
-* **Windowing-independent core:** The library (`include/imflatbuffers.h` and `src/`) targets standard C++20 (`CMAKE_CXX_EXTENSIONS OFF`) and does not include or depend on SDL. Window management, the event loop, and OS file dialogs live strictly in `samples/sdl3/`.
+* **Windowing-independent core:** The library (`include/imflatbuffers.h` and `src/`) targets standard C++20 (`CMAKE_CXX_EXTENSIONS OFF`) with no windowing or platform I/O dependencies. See [`samples/sdl3/README.md`](./samples/sdl3/README.md) for the standalone sample application.
 
 ## Public API
 
@@ -59,14 +59,14 @@ Edits are kept in memory and written out by constructing a **new buffer** with a
 
 ## Dependencies and License Boundaries
 
-Dependencies are fetched via CMake `FetchContent` in [`cmake/imfb_dependencies.cmake`](./cmake/imfb_dependencies.cmake) rather than vendored. Upstream license notices stay intact in the fetch tree and are never relicensed. Nix's `flatbuffers` and `sdl3` libraries are **not** linked; only the `flatc` executable (`25.12.19`) is taken from the Nix shell.
+Dependencies are fetched via CMake `FetchContent` in [`cmake/imfb_dependencies.cmake`](./cmake/imfb_dependencies.cmake) rather than vendored. Upstream license notices stay intact in the fetch tree and are never relicensed. Nix's `flatbuffers` library is **not** linked; only the `flatc` executable (`25.12.19`) is taken from the Nix shell.
 
 | Component | Source / Pin | License | When Fetched |
 | :--- | :--- | :--- | :--- |
 | ImFlatBuffers (original code) | This repository | [MIT](./LICENSE) | — |
 | FlatBuffers | `v25.12.19` | Apache-2.0 | Always |
 | Dear ImGui | `v1.93.1` (non-docking) | MIT | Always (built as static `imfb_imgui` with `misc/cpp/imgui_stdlib.cpp`) |
-| SDL (SDL3) | `release-3.4.22` | zlib | Only when `IMFB_BUILD_SAMPLE=ON` |
+| SDL3 (sample only) | `release-3.4.22` | zlib | Only when `IMFB_BUILD_SAMPLE=ON` |
 
 ## Build, Tests, and Native Sample
 
@@ -96,33 +96,14 @@ nix develop -c cmake --build build/sanitize
 nix develop -c ctest --test-dir build/sanitize --output-on-failure
 ```
 
-### Native SDL3 Sample (`imfb_sample`)
+### Sample Application (`imfb_sample`)
 
-```bash
-# Debug build
-nix develop -c cmake -S . -B build/sample -G Ninja \
-  -DCMAKE_BUILD_TYPE=Debug \
-  -DIMFB_BUILD_TESTS=OFF -DIMFB_BUILD_SAMPLE=ON \
-  -DIMFB_WARNINGS_AS_ERRORS=ON -DIMFB_ENABLE_SANITIZERS=OFF
-nix develop -c cmake --build build/sample
-
-# ASan + UBSan build
-nix develop -c cmake -S . -B build/sample-sanitize -G Ninja \
-  -DCMAKE_BUILD_TYPE=Debug \
-  -DIMFB_BUILD_TESTS=OFF -DIMFB_BUILD_SAMPLE=ON \
-  -DIMFB_WARNINGS_AS_ERRORS=ON -DIMFB_ENABLE_SANITIZERS=ON
-nix develop -c cmake --build build/sample-sanitize
-```
-
-`samples/sdl3/` uses SDL3 main callbacks (`SDL_MAIN_USE_CALLBACKS`, no `main()`), renders with `SDL_Renderer` + Dear ImGui's SDL3 and `SDL_Renderer` backends, embeds build-time compiled `demo.bfbs`, constructs an editable startup `Catalog` buffer in memory via the public `Document` API, auto-commits edits at the end of edited frames (with `Rebuild` and `Revert` controls), and provides `Open schema...` / `Open data...` / `Save schema...` / `Save data...` through asynchronous `SDL_ShowOpenFileDialog` / `SDL_ShowSaveFileDialog` (with all file I/O and `Document` calls on the main thread).
+A standalone native sample lives in [`samples/sdl3/`](./samples/sdl3/README.md) and is enabled with `-DIMFB_BUILD_SAMPLE=ON` (also enabled by the default presets). See [`samples/sdl3/README.md`](./samples/sdl3/README.md) ([日本語](./samples/sdl3/README.ja.md)) for build/run commands, UI controls, bundled schemas, and SDL3 integration notes.
 
 ## Known Limitations and Unverified Items
 
 * **`ulong` defaults above `INT64_MAX` (`flatc 25.12.19`):** FlatBuffers' reflection schema stores `default_integer` as signed 64-bit (`int64_t`), so `ulong` schema default values exceeding `INT64_MAX` are a known limitation with `flatc 25.12.19`.
-* **macOS Nix shell `git` shim:** Inside `nix develop` on macOS, `/usr/bin/git` (`xcrun` shim) can fail because Nix points `DEVELOPER_DIR` at an SDK-only directory without `git`. [`cmake/imfb_dependencies.cmake`](./cmake/imfb_dependencies.cmake) automatically falls back to resolving `git` via `xcode-select -p` (with `DEVELOPER_DIR` unset) unless a working `GIT_EXECUTABLE` is already provided.
-* **Not yet verified:**
-  * Interactive GUI operation and real OS open/save file dialogs in `imfb_sample` (sample verification covers compilation and linking only).
-  * Linux, Windows, `Release` builds, and Emscripten / WebAssembly builds (`nix develop .#web`).
+* **Not yet verified:** Linux, Windows, `Release` builds, and Emscripten / WebAssembly builds (`nix develop .#web`).
 
 ## Planned Web Demo (M4 — Not Implemented Yet)
 
@@ -135,6 +116,7 @@ nix develop -c cmake --build build/sample-sanitize
 ## Documentation
 
 * [日本語 README (`README.ja.md`)](./README.ja.md)
+* [Sample README (`samples/sdl3/README.md`)](./samples/sdl3/README.md) / [日本語](./samples/sdl3/README.ja.md)
 * [Locked Project Decisions (`docs/decisions.md`)](./docs/decisions.md)
 * [M1–M3 Implementation Contract (`docs/m1-m3-plan.md`)](./docs/m1-m3-plan.md)
 * [Architecture (`docs/architecture.md`)](./docs/architecture.md)

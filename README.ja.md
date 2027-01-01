@@ -2,8 +2,8 @@
 
 [English (README.md)](./README.md)
 
-> **現在の状態: 統合ブランチで M1〜M3 実装済み（`0.1.0`、`main` 統合前）**  
-> **実装済み:** C++20 リフレクション編集コアライブラリ（`imflatbuffers`）、ホストテスト 26 ケース（`imfb_tests`）、ネイティブ SDL3 サンプル（`imfb_sample`）、および固定タグによる `FetchContent` 依存取得。  
+> **現在の状態: M1〜M3 実装済み（`0.1.0`）**  
+> **実装済み:** C++20 リフレクション編集コアライブラリ（`imflatbuffers`）、ホストテスト 26 ケース（`imfb_tests`）、ネイティブサンプル（[`samples/sdl3/`](./samples/sdl3/README.ja.md)）。  
 > **未実装:** M4（Emscripten / WebAssembly ビルド、ブラウザの `MEMFS` 入出力、CI、GitHub Pages 配信）。
 
 ## 概要
@@ -11,7 +11,7 @@
 **ImFlatBuffers** は、FlatBuffers のバイナリスキーマ（`.bfbs`）とデータバッファから実行時に Dear ImGui の編集 UI を組み立て、編集結果を新しい FlatBuffer として書き戻す C++20 ライブラリです。
 
 * **実行時スキーマ駆動:** 任意の `.bfbs` とデータバッファを実行時に受け取ります。未知のスキーマを開くために、`flatc` が生成する C++ オブジェクト API やライブラリの再コンパイルを前提としません。
-* **ウィンドウ系に依存しないコア:** ライブラリ本体（`include/imflatbuffers.h` と `src/`）は標準 C++20（`CMAKE_CXX_EXTENSIONS OFF`）とし、SDL を include せず依存しません。ウィンドウ管理、イベントループ、OS ファイルダイアログは `samples/sdl3/` に分離しています。
+* **ウィンドウ系に依存しないコア:** ライブラリ本体（`include/imflatbuffers.h` と `src/`）は標準 C++20（`CMAKE_CXX_EXTENSIONS OFF`）とし、ウィンドウ管理やプラットフォーム入出力へ依存しません。サンプルアプリは [`samples/sdl3/README.ja.md`](./samples/sdl3/README.ja.md) に分離しています。
 
 ## 公開 API
 
@@ -59,14 +59,14 @@
 
 ## 依存関係とライセンス境界
 
-外部依存はリポジトリへ同梱（vendoring）せず、[`cmake/imfb_dependencies.cmake`](./cmake/imfb_dependencies.cmake) で CMake `FetchContent` により固定タグから取得します。展開先の上流ライセンス表記は維持し、MIT へ再許諾しません。Nix の `flatbuffers` や `sdl3` ライブラリはリンクせず、Nix シェルから使うのは `flatc` 実行ファイル（`25.12.19`）だけです。
+外部依存はリポジトリへ同梱（vendoring）せず、[`cmake/imfb_dependencies.cmake`](./cmake/imfb_dependencies.cmake) で CMake `FetchContent` により固定タグから取得します。展開先の上流ライセンス表記は維持し、MIT へ再許諾しません。Nix の `flatbuffers` ライブラリはリンクせず、Nix シェルから使うのは `flatc` 実行ファイル（`25.12.19`）だけです。
 
 | コンポーネント | 取得元 / 固定タグ | ライセンス | 取得条件 |
 | :--- | :--- | :--- | :--- |
 | ImFlatBuffers（自作コード） | 本リポジトリ | [MIT](./LICENSE) | — |
 | FlatBuffers | `v25.12.19` | Apache-2.0 | 常に |
 | Dear ImGui | `v1.93.1`（ドッキングなし） | MIT | 常に（`misc/cpp/imgui_stdlib.cpp` を含む静的ライブラリ `imfb_imgui` として構築） |
-| SDL (SDL3) | `release-3.4.22` | zlib | `IMFB_BUILD_SAMPLE=ON` のときのみ |
+| SDL3（サンプル専用） | `release-3.4.22` | zlib | `IMFB_BUILD_SAMPLE=ON` のときのみ |
 
 ## ビルド・テスト・ネイティブサンプル
 
@@ -96,33 +96,14 @@ nix develop -c cmake --build build/sanitize
 nix develop -c ctest --test-dir build/sanitize --output-on-failure
 ```
 
-### ネイティブ SDL3 サンプル（`imfb_sample`）
+### サンプルアプリ（`imfb_sample`）
 
-```bash
-# Debug ビルド
-nix develop -c cmake -S . -B build/sample -G Ninja \
-  -DCMAKE_BUILD_TYPE=Debug \
-  -DIMFB_BUILD_TESTS=OFF -DIMFB_BUILD_SAMPLE=ON \
-  -DIMFB_WARNINGS_AS_ERRORS=ON -DIMFB_ENABLE_SANITIZERS=OFF
-nix develop -c cmake --build build/sample
-
-# ASan + UBSan ビルド
-nix develop -c cmake -S . -B build/sample-sanitize -G Ninja \
-  -DCMAKE_BUILD_TYPE=Debug \
-  -DIMFB_BUILD_TESTS=OFF -DIMFB_BUILD_SAMPLE=ON \
-  -DIMFB_WARNINGS_AS_ERRORS=ON -DIMFB_ENABLE_SANITIZERS=ON
-nix develop -c cmake --build build/sample-sanitize
-```
-
-`samples/sdl3/` は SDL3 メインコールバック（`SDL_MAIN_USE_CALLBACKS`、`main()` なし）で実装し、`SDL_Renderer` と Dear ImGui の SDL3 / `SDL_Renderer` バックエンドで描画します。ビルド時にコンパイルした `demo.bfbs` を埋め込み、起動時に公開 `Document` API で初期 `Catalog` バッファをメモリ上に作成してすぐ編集できます。編集があったフレームの末尾で自動再構築（`Rebuild` / `Revert` ボタンあり）を行い、非同期の `SDL_ShowOpenFileDialog` / `SDL_ShowSaveFileDialog`（ファイル入出力と `Document` 操作はメインスレッドのみ）で `.bfbs` とデータバッファを読み書きします。
+ネイティブサンプルは [`samples/sdl3/`](./samples/sdl3/README.ja.md) にあり、`-DIMFB_BUILD_SAMPLE=ON`（既定プリセットでも有効）でビルドできます。ビルド／起動手順、UI 操作、同梱スキーマ、SDL3 連携の解説は [`samples/sdl3/README.ja.md`](./samples/sdl3/README.ja.md)（[English](./samples/sdl3/README.md)）を参照してください。
 
 ## 既知の制限と未検証事項
 
 * **`flatc 25.12.19` における `INT64_MAX` 超の `ulong` 既定値:** FlatBuffers リフレクションスキーマの `default_integer` は符号付き 64 ビット（`int64_t`）で表現されるため、`flatc 25.12.19` で `INT64_MAX` を超える `ulong` の既定値を扱うことには制限があります。
-* **macOS の Nix シェルにおける `git` シム回避:** macOS の `nix develop` 内では `DEVELOPER_DIR` が `git` を含まない SDK 専用ディレクトリを指すため、`/usr/bin/git`（`xcrun` シム）が失敗する場合があります。[`cmake/imfb_dependencies.cmake`](./cmake/imfb_dependencies.cmake) は、動作する `GIT_EXECUTABLE` が指定されていない場合に `DEVELOPER_DIR` を外した `xcode-select -p` から実体の `git` を自動解決します。
-* **未検証事項:**
-  * `imfb_sample` の GUI 手動操作および実 OS のファイルダイアログ動作（サンプルの検証はコンパイルおよびリンクまで）。
-  * Linux、Windows、`Release` ビルド、および Emscripten / WebAssembly ビルド（`nix develop .#web`）。
+* **未検証事項:** Linux、Windows、`Release` ビルド、および Emscripten / WebAssembly ビルド（`nix develop .#web`）。
 
 ## これから実装する Web デモ（M4 — 未実装）
 
@@ -135,6 +116,7 @@ nix develop -c cmake --build build/sample-sanitize
 ## 文書へのリンク
 
 * [English README (`README.md`)](./README.md)
+* [サンプル README (`samples/sdl3/README.ja.md`)](./samples/sdl3/README.ja.md) / [English](./samples/sdl3/README.md)
 * [確定事項 (`docs/decisions.md`)](./docs/decisions.md)
 * [M1〜M3 実装契約 (`docs/m1-m3-plan.md`)](./docs/m1-m3-plan.md)
 * [アーキテクチャ設計 (`docs/architecture.md`)](./docs/architecture.md)
