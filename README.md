@@ -3,7 +3,7 @@
 [日本語 (README.ja.md)](./README.ja.md)
 
 > **Status: M1–M3 Implemented on Integration Branch (`0.1.0`, pre-`main` integration)**  
-> **Implemented:** The C++20 reflection editor core library (`imflatbuffers`), 23 host round-trip and boundary tests (`imfb_tests`), and the native SDL3 sample (`imfb_sample`) with pinned `FetchContent` dependencies.  
+> **Implemented:** The C++20 reflection editor core library (`imflatbuffers`), 26 host round-trip and boundary tests (`imfb_tests`), and the native SDL3 sample (`imfb_sample`) with pinned `FetchContent` dependencies.  
 > **Not yet completed / Not implemented:** Merging into `main`, switching `CMakePresets.json` test/sample options to `ON`, and M4 (Emscripten / WebAssembly build, browser `MEMFS` file I/O, CI, and GitHub Pages deployment).
 
 ## Overview
@@ -79,7 +79,7 @@ Enter the Nix Flake shell ([`flake.nix`](./flake.nix), or `direnv` via [`.envrc`
 
 ### Core Library and Host Tests (`imfb_tests`)
 
-Tests use a self-contained C++20 runner (`tests/document_tests.cpp`, 23 test cases, no external test framework) registered with CTest as `imfb_tests`.
+Tests use a self-contained C++20 runner (`tests/document_tests.cpp`, 26 test cases, no external test framework) registered with CTest as `imfb_tests`.
 
 ```bash
 # Debug build + tests (-Werror on project targets)

@@ -3,7 +3,7 @@
 [English (README.md)](./README.md)
 
 > **現在の状態: 統合ブランチで M1〜M3 実装済み（`0.1.0`、`main` 統合前）**  
-> **実装済み:** C++20 リフレクション編集コアライブラリ（`imflatbuffers`）、ホストテスト 23 ケース（`imfb_tests`）、ネイティブ SDL3 サンプル（`imfb_sample`）、および固定タグによる `FetchContent` 依存取得。  
+> **実装済み:** C++20 リフレクション編集コアライブラリ（`imflatbuffers`）、ホストテスト 26 ケース（`imfb_tests`）、ネイティブ SDL3 サンプル（`imfb_sample`）、および固定タグによる `FetchContent` 依存取得。  
 > **未完了・未実装:** `main` へのマージ、`CMakePresets.json` のテスト／サンプル設定の `ON` 化、および M4（Emscripten / WebAssembly ビルド、ブラウザの `MEMFS` 入出力、CI、GitHub Pages 配信）。
 
 ## 概要
@@ -79,7 +79,7 @@
 
 ### コアライブラリとホストテスト（`imfb_tests`）
 
-テストは外部フレームワークを使わない自前 C++20 ランナー（`tests/document_tests.cpp`、23 ケース）で、CTest に `imfb_tests` として登録されます。
+テストは外部フレームワークを使わない自前 C++20 ランナー（`tests/document_tests.cpp`、26 ケース）で、CTest に `imfb_tests` として登録されます。
 
 ```bash
 # Debug ビルド + テスト（自作ターゲットに -Werror）
