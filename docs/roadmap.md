@@ -2,61 +2,62 @@
 
 [日本語](#日本語) | [English](#english)
 
-> **状態 / Status: 準備ツリー (`0.1.0`) / Preparation Tree (`0.1.0`)**  
-> 現在このリポジトリにあるのは準備ツリー（[`CMakeLists.txt`](../CMakeLists.txt) の C++20 `INTERFACE` ターゲット、[`include/imflatbuffers/version.hpp`](../include/imflatbuffers/version.hpp) のバージョン文字列、契約スキーマ [`schemas/demo.fbs`](../schemas/demo.fbs)、[`flake.nix`](../flake.nix)、[`docs/decisions.md`](./decisions.md)）のみです。  
-> Dear ImGui 編集 UI、バッファ再構築、テスト、SDL3 サンプル、Emscripten ビルド、GitHub Pages への配信はすべて**未実装**です。本ロードマップは [`docs/decisions.md`](./decisions.md) で確定した範囲のみを段階化したものです。  
-> This repository currently contains only the preparation tree. The Dear ImGui editor, buffer reconstruction, tests, SDL3 sample, Emscripten build, and GitHub Pages deployment are **not implemented yet**. This roadmap sequences strictly the scope locked in [`docs/decisions.md`](./decisions.md).
+> **状態 / Status: 統合ブランチで M1〜M3 実装済み（`0.1.0`、`main` 統合前） / M1–M3 Implemented on Integration Branch (`0.1.0`, pre-`main` integration)**  
+> マイルストーン 1〜3（コアライブラリ、ホストテスト、ネイティブ SDL3 サンプル）は統合ブランチ上で実装・ビルド検証済みです。`main` への統合、`CMakePresets.json` のオプション `ON` 化、およびマイルストーン 4（Emscripten / WebAssembly ビルドと GitHub Pages 配信）は未完了・未実装です。  
+> Milestones 1–3 (core library, host tests, and native SDL3 sample) are implemented and build-verified on the integration branch. Merging to `main`, turning `CMakePresets.json` options `ON`, and Milestone 4 (Emscripten / WebAssembly build and GitHub Pages deployment) remain pending / unimplemented.
 
 ---
 
 ## 日本語
 
-### 現在地: 準備ツリー（`0.1.0` — 2027-01-01）
+### 現在地（`0.1.0` 開発中 — 統合ブランチ）
 
-* **整備済み:**
-  * C++20 `INTERFACE` ターゲット `imflatbuffers`（[`CMakeLists.txt`](../CMakeLists.txt)、[`CMakePresets.json`](../CMakePresets.json)）
-  * `imflatbuffers::version_string()`（[`include/imflatbuffers/version.hpp`](../include/imflatbuffers/version.hpp)）
-  * 契約スキーマ [`schemas/demo.fbs`](../schemas/demo.fbs)（`Catalog` / `Item`、`file_identifier "IMFB"`）
-  * Nix Flake 開発環境（ネイティブ用 `default` シェルおよび Web 用 `web` シェル）
-  * 確定事項記録 [`docs/decisions.md`](./decisions.md)、変更履歴 [`CHANGELOG.md`](../CHANGELOG.md)、MIT [`LICENSE`](../LICENSE)
-  * `nix develop` での構成・ビルド・スキーマコンパイル確認（`cmake --preset debug`、`cmake --build --preset debug` が `ninja: no work to do.` で終了、`flatc --binary --schema` が `schemas/demo.fbs` を受理）
-* **未着手（以後のマイルストーンで実装）:**
-  * コア編集ライブラリ、ラウンドトリップテスト、SDL3 サンプル、Emscripten 結合、CI と GitHub Pages 配信
+* **実装・検証済み（M1〜M3、統合ブランチ上）:**
+  * コアライブラリ `imflatbuffers`（`STATIC`、C++20、SDL 非依存、公開ヘッダ 5 ファイル）
+  * 固定タグの `FetchContent` 依存管理（FlatBuffers `v25.12.19` Apache-2.0、Dear ImGui `v1.93.1` MIT、SDL `release-3.4.22` zlib）と `flatc 25.12.19` 検証
+  * 自前 C++20 ホストテスト `imfb_tests`（23 ケース、Debug および ASan+UBSan、`ctest` 登録済み）
+  * ネイティブ SDL3 メインコールバックサンプル `imfb_sample`（Debug および ASan+UBSan のコンパイル・リンク確認済み。GUI 手動操作および実ファイルダイアログは未検証）
+* **`main` 統合前に残っている作業:**
+  * オーナー確認後の `CMakePresets.json`（`debug` / `sanitize` / `release`）における `IMFB_BUILD_TESTS` と `IMFB_BUILD_SAMPLE` の `ON` 化とプリセット経由での検証
+  * `main` へのマージおよび `origin` への push（オーナー承認待ち）
+* **未着手（M4 以降）:**
+  * Emscripten（WebAssembly）対応、ブラウザ `MEMFS` 入出力、CI、GitHub Pages 配信
+  * Linux、Windows、`Release` ビルド、および実機 GUI / ファイルダイアログの手動検証
 
-### マイルストーン 1: コアライブラリ（リフレクション走査・バッファ再構築・ImGui UI）
+### マイルストーン 1: コアライブラリ（実装済み — `main` 統合前）
 
-* CMake で依存ライブラリ（FlatBuffers Apache-2.0、Dear ImGui MIT）を、上流ライセンスを分離したままホスト用と後の WebAssembly 用で同じ版になるよう構成する。
-* `include/imflatbuffers/` と `src/` に、SDL に依存しない C++20 コアライブラリを実装する。
-* 実行時の `.bfbs` とデータバッファを検証・走査し、`flatbuffers::FlatBufferBuilder` で編集結果から新しい FlatBuffer を再構築する（文字列や `vector` のインプレース延長は行わない）。
-* 初期バージョンの対象範囲を網羅する:
-  * `bool`、8〜64 ビット符号付き・符号なし整数、`float`、`double`、`enum`、`string`、`struct`、`table`、それらの `vector`、`table` の入れ子
-  * デフォルト値、`file_identifier`、サイズ接頭辞（size prefix）の有無
-  * `deprecated` フィールドの表示と編集不可（読み取り専用）制御
+* [`cmake/imfb_dependencies.cmake`](../cmake/imfb_dependencies.cmake) で FlatBuffers `v25.12.19`（Apache-2.0）と Dear ImGui `v1.93.1`（MIT、ドッキングなし、`imfb_imgui` 静的ライブラリ）を `FetchContent` で固定取得し、Nix のライブラリをリンクせず `flatc 25.12.19` のみを利用する構成を実装した。
+* `include/imflatbuffers/` の 5 ヘッダ（`version.hpp`, `error.hpp`, `document.hpp`, `editor.hpp`, `imflatbuffers.hpp`）と `src/`（`schema_model.cpp`, `codec.cpp`, `document.cpp`, `editor.cpp`）により、SDL 非依存の C++20 静的ライブラリ `imflatbuffers` を実装した。
+* 実行時の `.bfbs` とデータバッファを検証・走査し、`flatbuffers::FlatBufferBuilder`（`ForceDefaults(true)`）で新しいバッファを再構築する（インプレース延長なし）。
+* 初期対象型（`bool`、8〜64 ビット符号付き・符号なし整数、`float`、`double`、`enum`、`string`、`struct`、`table`、入れ子 `table`（深度 64 まで）、それらの `vector`、既定値、`(required)`、`file_identifier`、サイズ接頭辞有無）と、`deprecated` フィールドの読み取り専用表示および再構築時ルール（`present` はそのまま写し、`absent` は書かない）を実装した。
+* `union`、`union` の `vector`、固定長 `array`、64 ビットオフセット / `Vector64` を `ErrorCode::UnsupportedType` で拒否する。
 
-### マイルストーン 2: ホストテストとサニタイザ検証
+### マイルストーン 2: ホストテストとサニタイザ検証（実装済み — `main` 統合前）
 
-* `tests/` にラウンドトリップテストと境界テストを追加し、CMake の `IMFB_BUILD_TESTS=ON` を有効化できるよう更新する。
-* `schemas/demo.fbs`（`Catalog` / `Item`、`file_identifier "IMFB"`）に加え、初期対象すべてのスカラー幅・サイズ接頭辞・デフォルト値・`deprecated` フィールド・不正バッファ拒否を検証する。
-* `debug` プリセットおよび `sanitize` プリセット（AddressSanitizer / UndefinedBehaviorSanitizer）を `-Werror` 付きで通す。
+* `tests/document_tests.cpp` に外部テストフレームワークを使わない自前 C++20 ランナー `imfb_tests`（23 ケース）を実装し、`IMFB_BUILD_TESTS=ON` でビルド・CTest 実行できるよう構成した。
+* `schemas/demo.fbs` と `tests/schemas/`（`coverage.fbs`, `legacy.fbs`, `current.fbs`, `union.fbs`, `union_vector.fbs`, `fixed_array.fbs`）により、全スカラー幅、`absent` と `present` 既定値／空文字列／空ベクタの区別、`deprecated` 読み取り専用と値保持、`(required)` 拒否、サイズ接頭辞、`file_identifier` 不一致、破損・途中切断バッファ、深度超過、未対応型拒否を検証している。
+* `-DIMFB_BUILD_TESTS=ON -DIMFB_WARNINGS_AS_ERRORS=ON` で Debug ビルドおよび ASan+UBSan（`-DIMFB_ENABLE_SANITIZERS=ON`）ビルド＋ `ctest` を通している。
 
-### マイルストーン 3: ネイティブ SDL3 サンプル
+### マイルストーン 3: ネイティブ SDL3 サンプル（実装済み — `main` 統合前、GUI 手動操作は未検証）
 
-* `samples/sdl3/` に SDL3 メインコールバック（`SDL_MAIN_USE_CALLBACKS`、`SDL_AppInit`、`SDL_AppIterate`、`SDL_AppEvent`、`SDL_AppQuit`）を用いたサンプルを実装し、`IMFB_BUILD_SAMPLE=ON` を有効化できるよう更新する。
-* 描画は SDL3 の `SDL_Renderer` と Dear ImGui の SDL3 / `SDL_Renderer` バックエンドを接続する（関数シグネチャは取得した公式ヘッダで確認する）。
-* ビルド時に `schemas/demo.fbs` を `flatc` で `.bfbs` へ変換し、ネイティブ環境でファイルパス指定による `.bfbs` とデータバッファの読み込み・書き出しを実装する。
+* `samples/sdl3/` に SDL3 メインコールバック（`SDL_MAIN_USE_CALLBACKS`、`SDL_AppInit` / `SDL_AppEvent` / `SDL_AppIterate` / `SDL_AppQuit`）のネイティブサンプル `imfb_sample` を実装し、`IMFB_BUILD_SAMPLE=ON` で SDL `release-3.4.22`（zlib）を取得・リンクできるよう構成した。
+* `SDL_Renderer` と Dear ImGui `v1.93.1` の `imgui_impl_sdl3` / `imgui_impl_sdlrenderer3` バックエンドを接続した。
+* ビルド時に `schemas/demo.fbs` を `flatc` で `.bfbs` 化して埋め込み、起動時に公開 `Document` API で初期 `Catalog` バッファを構築する。フレーム末尾の自動再構築、`Rebuild` / `Revert`、およびメインスレッド専任 I/O の非同期 `SDL_ShowOpenFileDialog` / `SDL_ShowSaveFileDialog` を実装した。
+* Debug および ASan+UBSan でのコンパイル・リンクを検証済み（GUI の手動操作および実 OS ファイルダイアログの検証は未実施）。
 
-### マイルストーン 4: Emscripten（WebAssembly）対応と GitHub Pages 配信
+### マイルストーン 4: Emscripten（WebAssembly）対応と GitHub Pages 配信（未実装）
 
-* `nix develop .#web`（Emscripten）で、ホスト用と同じ版の SDL3（zlib）・Dear ImGui（MIT）・FlatBuffers（Apache-2.0）ランタイムを用いた Web ビルドを構成する（Nix のネイティブ `sdl3` はリンクしない）。
+* `nix develop .#web`（Emscripten）で、`cmake/imfb_dependencies.cmake` の同じ固定タグ（SDL3 zlib、Dear ImGui MIT、FlatBuffers Apache-2.0）を用いた Web ビルドを構成する（Nix のネイティブ `sdl3` はリンクしない）。
 * GitHub Pages の COOP/COEP 制約に合わせ、**シングルスレッド WebAssembly** としてビルドする。
 * Emscripten のメモリ仮想ファイルシステム（`MEMFS`）を使い、ブラウザでの `.bfbs` / データバッファのファイル選択読み込みと、編集後バッファのダウンロード保存を実装する。
-* CI と GitHub Pages 配信ワークフローを整備し、予定 URL `https://remyroez.github.io/imflatbuffers/`（**現在は未配信**）へ Web デモを公開する。
+* CI（Linux / Windows / `Release` / Web 検証を含む）と GitHub Pages 配信ワークフローを整備し、予定 URL `https://remyroez.github.io/imflatbuffers/`（**現在は未配信**）へ Web デモを公開する。
 
 ### 後回し項目（初期バージョン以降）
 
-[`docs/decisions.md`](./decisions.md) の決定に従い、以下の機能は初期バージョンの完了後に検討します。
+[`docs/decisions.md`](./decisions.md) の決定に従い、以下の機能は引き続き初期バージョン対象外とします。
 
 * `union` および `union` の `vector`
+* 固定長 `array`
 * FlexBuffers
 * Dear ImGui のドッキング（docking）
 * Dear ImGui のマルチビューポート（multi-viewport）
@@ -65,52 +66,54 @@
 
 ## English
 
-### Current Baseline: Preparation Tree (`0.1.0` — 2027-01-01)
+### Current Baseline (`0.1.0` in development — Integration Branch)
 
-* **In place:**
-  * C++20 `INTERFACE` target `imflatbuffers` ([`CMakeLists.txt`](../CMakeLists.txt), [`CMakePresets.json`](../CMakePresets.json))
-  * `imflatbuffers::version_string()` ([`include/imflatbuffers/version.hpp`](../include/imflatbuffers/version.hpp))
-  * Contract schema [`schemas/demo.fbs`](../schemas/demo.fbs) (`Catalog` / `Item`, `file_identifier "IMFB"`)
-  * Nix Flake development shells (`default` for native builds, `web` for Emscripten)
-  * Locked decisions [`docs/decisions.md`](./decisions.md), [`CHANGELOG.md`](../CHANGELOG.md), and MIT [`LICENSE`](../LICENSE)
-  * Preparation verification under `nix develop`: `cmake --preset debug` configures cleanly, `cmake --build --preset debug` exits with `ninja: no work to do.`, and `flatc --binary --schema` accepts `schemas/demo.fbs`
-* **Not started yet (scheduled across the milestones below):**
-  * Core reflection editor library, round-trip tests, SDL3 sample, Emscripten integration, CI, and GitHub Pages deployment
+* **Implemented & build-verified (M1–M3 on integration branch):**
+  * Core C++20 `STATIC` library `imflatbuffers` (SDL-independent, 5 public headers)
+  * Pinned `FetchContent` dependencies (FlatBuffers `v25.12.19` Apache-2.0, Dear ImGui `v1.93.1` MIT, SDL `release-3.4.22` zlib) and `flatc 25.12.19` version check
+  * Self-contained C++20 host test runner `imfb_tests` (23 cases, Debug and ASan+UBSan via CTest)
+  * Native SDL3 main-callback sample `imfb_sample` (Debug and ASan+UBSan compile/link verified; interactive GUI and real OS file dialogs not yet manually verified)
+* **Remaining before closing M1–M3 on `main`:**
+  * Switching `IMFB_BUILD_TESTS` and `IMFB_BUILD_SAMPLE` to `ON` in `CMakePresets.json` (`debug` / `sanitize` / `release`) and running preset verification after owner approval
+  * Merging to `main` and pushing to `origin` (awaiting owner approval)
+* **Not started yet (M4 and later):**
+  * Emscripten (WebAssembly) build, browser `MEMFS` file I/O, CI, and GitHub Pages deployment
+  * Verification on Linux, Windows, `Release` builds, and interactive GUI / OS file dialog testing
 
-### Milestone 1: Core Library (Reflection Traversal, Buffer Rebuild, and ImGui UI)
+### Milestone 1: Core Library (Implemented — Pre-`main` Integration)
 
-* Configure CMake dependency acquisition for FlatBuffers (Apache-2.0) and Dear ImGui (MIT) while keeping upstream licenses separate and versions aligned between host and future WebAssembly builds.
-* Implement the SDL-independent C++20 core library under `include/imflatbuffers/` and `src/`.
-* Validate and traverse runtime `.bfbs` schemas and data buffers, rebuilding edited buffers from scratch with `flatbuffers::FlatBufferBuilder` (no in-place string or vector growth).
-* Cover the full locked initial type scope:
-  * `bool`, 8-bit to 64-bit signed and unsigned integers, `float`, `double`, `enum`, `string`, `struct`, `table`, vectors of those types, and nested tables
-  * Default values, `file_identifier`, and buffers with or without a size prefix
-  * Read-only display of `deprecated` fields
+* Configured pinned `FetchContent` in [`cmake/imfb_dependencies.cmake`](../cmake/imfb_dependencies.cmake) for FlatBuffers `v25.12.19` (Apache-2.0) and Dear ImGui `v1.93.1` (MIT, non-docking `imfb_imgui` static library), linking no Nix libraries and requiring `flatc 25.12.19`.
+* Implemented the SDL-independent C++20 static library `imflatbuffers` across five public headers (`version.hpp`, `error.hpp`, `document.hpp`, `editor.hpp`, `imflatbuffers.hpp`) and four `src/` units (`schema_model.cpp`, `codec.cpp`, `document.cpp`, `editor.cpp`).
+* Implemented runtime `.bfbs` and data buffer verification/traversal and full bottom-up buffer reconstruction via a fresh `flatbuffers::FlatBufferBuilder` (`ForceDefaults(true)`, no in-place growth).
+* Covered the locked initial type scope (`bool`, 8–64-bit signed/unsigned integers, `float`, `double`, `enum`, `string`, `struct`, `table`, nested tables up to depth 64, vectors of those types, defaults, `(required)`, `file_identifier`, optional size prefix) and read-only `deprecated` handling (`present` values copied through unchanged on rebuild, `absent` values omitted).
+* Rejected `union`, vectors of `union`, fixed-length `array`, and 64-bit offsets / `Vector64` with `ErrorCode::UnsupportedType`.
 
-### Milestone 2: Host Tests and Sanitizer Gate
+### Milestone 2: Host Tests and Sanitizer Gate (Implemented — Pre-`main` Integration)
 
-* Add round-trip and boundary tests under `tests/` and update CMake so `IMFB_BUILD_TESTS=ON` builds and runs them.
-* Verify `schemas/demo.fbs` (`Catalog` / `Item`, `file_identifier "IMFB"`) along with all initial scalar widths, size prefixes, default values, `deprecated` fields, and invalid-buffer rejection.
-* Pass both `debug` and `sanitize` (AddressSanitizer / UndefinedBehaviorSanitizer) presets with `-Werror`.
+* Added the hand-written C++20 runner `imfb_tests` (`tests/document_tests.cpp`, 23 cases, no external test framework) wired to CTest under `IMFB_BUILD_TESTS=ON`.
+* Exercised `schemas/demo.fbs` and `tests/schemas/` (`coverage.fbs`, `legacy.fbs`, `current.fbs`, `union.fbs`, `union_vector.fbs`, `fixed_array.fbs`) for all scalar widths, absent vs. present defaults/empty strings/empty vectors, `deprecated` read-only and copy-through behavior, `(required)` enforcement, size prefixes, `file_identifier` mismatch, truncated/corrupt buffers, depth limits, and unsupported-type rejection.
+* Verified Debug and ASan+UBSan (`-DIMFB_ENABLE_SANITIZERS=ON`) builds with `-DIMFB_WARNINGS_AS_ERRORS=ON` and `ctest`.
 
-### Milestone 3: Native SDL3 Sample
+### Milestone 3: Native SDL3 Sample (Implemented — Pre-`main` Integration; Interactive GUI Unverified)
 
-* Implement `samples/sdl3/` using SDL3 main callbacks (`SDL_MAIN_USE_CALLBACKS`, `SDL_AppInit`, `SDL_AppIterate`, `SDL_AppEvent`, `SDL_AppQuit`) and update CMake so `IMFB_BUILD_SAMPLE=ON` builds the sample.
-* Render through SDL3's `SDL_Renderer` paired with Dear ImGui's SDL3 and `SDL_Renderer` backends (verifying exact function signatures against the fetched official headers).
-* Compile `schemas/demo.fbs` to `.bfbs` via `flatc` during the build and support path-based loading and saving of `.bfbs` and data buffers on native platforms.
+* Implemented `samples/sdl3/` (`imfb_sample`) using SDL3 main callbacks (`SDL_MAIN_USE_CALLBACKS`, `SDL_AppInit` / `SDL_AppEvent` / `SDL_AppIterate` / `SDL_AppQuit`) and conditional `FetchContent` of SDL `release-3.4.22` (zlib) under `IMFB_BUILD_SAMPLE=ON`.
+* Connected `SDL_Renderer` with Dear ImGui `v1.93.1`'s `imgui_impl_sdl3` and `imgui_impl_sdlrenderer3` backends.
+* Embedded build-time compiled `demo.bfbs`, built the startup `Catalog` buffer in memory through the public `Document` API, added end-of-frame auto-rebuild (`Rebuild` / `Revert`), and wired asynchronous `SDL_ShowOpenFileDialog` / `SDL_ShowSaveFileDialog` with main-thread-only file I/O and `Document` access.
+* Verified Debug and ASan+UBSan compilation and linking (interactive GUI operation and real OS file dialogs are not yet manually verified).
 
-### Milestone 4: Emscripten (WebAssembly) Build and GitHub Pages Deployment
+### Milestone 4: Emscripten (WebAssembly) Build and GitHub Pages Deployment (Not Implemented)
 
-* Under `nix develop .#web` (Emscripten), build the sample against matching versions of SDL3 (zlib), Dear ImGui (MIT), and FlatBuffers (Apache-2.0) without linking Nix's native `sdl3` package.
+* Build under `nix develop .#web` (Emscripten) reusing the same `cmake/imfb_dependencies.cmake` tags (SDL3 zlib, Dear ImGui MIT, FlatBuffers Apache-2.0) without linking Nix's native `sdl3`.
 * Build as **single-threaded WebAssembly** so it runs on GitHub Pages without COOP/COEP headers.
-* Use Emscripten's in-memory virtual filesystem (`MEMFS`) with browser file selection to load `.bfbs` and data buffers and browser downloads to export rebuilt buffers.
-* Add CI and GitHub Pages deployment to publish the Web demo at `https://remyroez.github.io/imflatbuffers/` (**not live yet**).
+* Use Emscripten's in-memory virtual filesystem (`MEMFS`) with browser file selection and browser downloads to load and save `.bfbs` and data buffers.
+* Add CI (covering Linux, Windows, `Release`, and Web builds) and GitHub Pages deployment to publish the Web demo at `https://remyroez.github.io/imflatbuffers/` (**not live yet**).
 
 ### Deferred Items (Post-Initial Version)
 
-Per [`docs/decisions.md`](./decisions.md), the following items remain deferred until after the initial milestones:
+Per [`docs/decisions.md`](./decisions.md), the following items remain out of scope for the initial version:
 
 * `union` and vectors of `union`
+* Fixed-length `array`
 * FlexBuffers
 * Dear ImGui docking
 * Dear ImGui multi-viewport
