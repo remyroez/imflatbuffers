@@ -1,0 +1,46 @@
+#pragma once
+
+#include <optional>
+#include <string>
+
+#include <SDL3/SDL.h>
+#include <imflatbuffers/imflatbuffers.hpp>
+
+#include "file_dialogs.hpp"
+
+namespace sample {
+
+// The sample's document and UI. Used on the main thread only.
+class App {
+ public:
+  // Builds the startup Catalog. Call once, before update().
+  imflatbuffers::Result<void> create_demo_document();
+
+  // Handles a finished file dialog, draws the UI, and commits edits. Call
+  // between ImGui::NewFrame and ImGui::Render. `window` parents the dialogs.
+  void update(SDL_Window* window);
+
+ private:
+  void draw_toolbar(SDL_Window* window);
+  void draw_status();
+  void rebuild();
+  void revert();
+
+  void handle(const DialogResult& result);
+  void open_schema(const std::string& path);
+  void open_data(const std::string& path);
+  void save(DialogKind kind, const std::string& path);
+  // Installs a newly opened document, or reports why it could not be opened.
+  void replace_document(imflatbuffers::Result<imflatbuffers::Document> opened,
+                        const std::string& path);
+  imflatbuffers::LoadOptions load_options() const;
+
+  std::optional<imflatbuffers::Document> document_;
+  FileDialogs dialogs_;
+  bool size_prefixed_ = false;  // Applies to the next file that is opened.
+  std::string message_;         // Last successful file operation.
+  std::string error_;           // Last failed file operation or edit.
+  std::string rebuild_error_;   // Set while a rebuild keeps failing.
+};
+
+}  // namespace sample
