@@ -21,6 +21,14 @@ using Bytes = std::string;
 // max_depth of the FlatBuffers verifier.
 inline constexpr std::size_t max_nesting = 64;
 
+// Tables in one buffer, a shared table counting once per reference. Also the
+// verifier's default. Writing obeys it too, or the result could not be loaded.
+inline constexpr std::size_t max_tables = 1000000;
+
+// A vtable stores its own size, two bytes past its last field offset, in 16
+// bits. FlatBufferBuilder wraps around silently beyond that.
+inline constexpr std::size_t max_field_offset = 0xFFFF - sizeof(std::uint16_t);
+
 struct ValueType {
   reflection::BaseType base = reflection::None;
   FieldKind kind = FieldKind::Unsupported;

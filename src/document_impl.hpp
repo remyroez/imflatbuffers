@@ -18,6 +18,9 @@ struct State {
   std::vector<std::uint8_t> baseline;
   Node root;
   bool dirty = false;
+  // An edit that failed in a draw() whose other edits succeeded. That call had
+  // to report `edited`, so a later one reports this.
+  Result<void> unreported = Result<void>::success();
 };
 
 }  // namespace detail
@@ -28,7 +31,7 @@ namespace detail {
 
 // Lets the editor walk the tree. It still edits through the public setters.
 struct DocumentAccess {
-  static const State& state(const Document& document) { return *document.impl_; }
+  static State& state(Document& document) { return *document.impl_; }
 };
 
 }  // namespace detail

@@ -24,10 +24,11 @@ constexpr std::size_t prefix_size = sizeof(uoffset_t);
 
 enum class Walk { Ok, Invalid, TooDeep };
 
-// Walks the tables of an untrusted buffer before flatbuffers::Verify sees it.
-// In v25.12.19 that function reads the offset of a table field before checking
-// that the field lies inside the buffer, and its bool result cannot tell a deep
-// buffer from a broken one.
+// Follows every offset of an untrusted buffer before flatbuffers::Verify sees
+// it. In v25.12.19 that function reads the offset of a table field before
+// checking that the field lies inside the buffer, forms pointers from offsets
+// that leave the buffer, and accepts an offset of zero. Its bool result also
+// cannot tell a deep buffer from a broken one.
 class TableWalker {
  public:
   TableWalker(const SchemaModel& model, std::span<const std::uint8_t> data)
@@ -39,15 +40,26 @@ class TableWalker {
   static flatbuffers::Verifier::Options verifier_options() {
     flatbuffers::Verifier::Options options;
     options.max_depth = static_cast<uoffset_t>(max_nesting + 1);
+    options.max_tables = static_cast<uoffset_t>(max_tables);
     return options;
   }
 
-  // `position` holds an offset to a table.
-  Walk enter(std::size_t position, std::size_t object, std::size_t depth) {
+  // Each of these takes the position of an offset. follow() returns where the
+  // offset leads, or 0 when the offset or its destination is out of bounds.
+  std::size_t follow(std::size_t position) const {
     const std::size_t offset = verifier_.VerifyOffset<uoffset_t>(position);
-    if (offset == 0) return Walk::Invalid;
-    const std::size_t table_position = position + offset;
-    const auto* table = reinterpret_cast<const Table*>(data_.data() + table_position);
+    return offset == 0 ? 0 : position + offset;
+  }
+
+  template <typename T>
+  const T* at(std::size_t position) const {
+    return reinterpret_cast<const T*>(data_.data() + position);
+  }
+
+  Walk enter(std::size_t position, std::size_t object, std::size_t depth) {
+    const std::size_t table_position = follow(position);
+    if (table_position == 0) return Walk::Invalid;
+    const auto* table = at<Table>(table_position);
     if (!table->VerifyTableStart(verifier_)) return Walk::Invalid;
     // Every vtable holds at least its own size and the table size.
     if (flatbuffers::ReadScalar<voffset_t>(table->GetVTable()) < 2 * sizeof(voffset_t)) {
@@ -62,9 +74,10 @@ class TableWalker {
       Walk result = Walk::Ok;
       if (field.type.kind == FieldKind::Table) {
         result = enter(field_position, field.type.index, depth + 1);
-      } else if (field.type.kind == FieldKind::Vector &&
-                 field.element.kind == FieldKind::Table) {
-        result = enter_vector(field_position, field.element.index, depth + 1);
+      } else if (field.type.kind == FieldKind::String) {
+        result = check_string(field_position);
+      } else if (field.type.kind == FieldKind::Vector) {
+        result = enter_vector(field_position, field.element, depth + 1);
       }
       if (result != Walk::Ok) return result;
     }
@@ -72,15 +85,25 @@ class TableWalker {
     return Walk::Ok;
   }
 
-  Walk enter_vector(std::size_t position, std::size_t object, std::size_t depth) {
-    const std::size_t offset = verifier_.VerifyOffset<uoffset_t>(position);
-    if (offset == 0) return Walk::Invalid;
-    const std::size_t vector_position = position + offset;
-    const auto* vector = reinterpret_cast<const TableVector*>(data_.data() + vector_position);
-    if (!verifier_.VerifyVector(vector)) return Walk::Invalid;
-    for (std::size_t i = 0; i < vector->size(); ++i) {
-      const std::size_t element = vector_position + (i + 1) * sizeof(uoffset_t);
-      if (const Walk result = enter(element, object, depth); result != Walk::Ok) return result;
+  Walk check_string(std::size_t position) const {
+    const std::size_t target = follow(position);
+    return target != 0 && verifier_.VerifyString(at<String>(target)) ? Walk::Ok : Walk::Invalid;
+  }
+
+  // `depth` is that of the elements, when they are tables.
+  Walk enter_vector(std::size_t position, const ValueType& element, std::size_t depth) {
+    const std::size_t vector_position = follow(position);
+    if (vector_position == 0 ||
+        !verifier_.VerifyVectorOrString(at<std::uint8_t>(vector_position), element.size)) {
+      return Walk::Invalid;
+    }
+    if (element.is_inline()) return Walk::Ok;
+    const std::size_t count = flatbuffers::ReadScalar<uoffset_t>(at<void>(vector_position));
+    for (std::size_t i = 0; i < count; ++i) {
+      const std::size_t item = vector_position + (i + 1) * sizeof(uoffset_t);
+      const Walk result = element.kind == FieldKind::String ? check_string(item)
+                                                            : enter(item, element.index, depth);
+      if (result != Walk::Ok) return result;
     }
     return Walk::Ok;
   }
@@ -146,10 +169,11 @@ Node decode_table(const SchemaModel& model, std::size_t object, const Table& tab
 // --- Encoding ----------------------------------------------------------------
 
 // FlatBufferBuilder asserts when a buffer or a table outgrows the format, so
-// the size is bounded from above before building anything.
-class SizeEstimator {
+// the size is bounded from above before building anything. Tables are counted
+// because the verifier limits them.
+class LimitCheck {
  public:
-  explicit SizeEstimator(const SchemaModel& model) : model_(model) {}
+  explicit LimitCheck(const SchemaModel& model) : model_(model) {}
 
   bool fits(const Node& root) {
     add_table(model_.root.index, root);
@@ -165,6 +189,7 @@ class SizeEstimator {
   void add_string(const Node& node) { add(node.bytes.size() + 12); }
 
   void add_table(std::size_t object, const Node& node) {
+    if (++tables_ > max_tables) fits_ = false;
     const auto& fields = model_.objects[object].fields;
     // Offset to the vtable, and padding around the largest field and the end.
     std::size_t inline_size = sizeof(flatbuffers::soffset_t) + FLATBUFFERS_MAX_ALIGNMENT + 4;
@@ -210,6 +235,7 @@ class SizeEstimator {
 
   const SchemaModel& model_;
   std::size_t total_ = 0;
+  std::size_t tables_ = 0;
   bool fits_ = true;
 };
 
@@ -388,17 +414,18 @@ Result<void> verify_buffer(const reflection::Schema& schema, const SchemaModel& 
 
   switch (TableWalker(model, data).run(start)) {
     case Walk::Invalid:
-      return fail(ErrorCode::InvalidBuffer, "the buffer has a broken table");
+      return fail(ErrorCode::InvalidBuffer, "the buffer has a broken offset or too many tables");
     case Walk::TooDeep:
       return fail(ErrorCode::DepthExceeded, "tables nest more than 64 levels deep");
     case Walk::Ok:
       break;
   }
   const auto& root = *schema.objects()->Get(static_cast<uoffset_t>(model.root.index));
+  const auto verify =
+      options.size_prefixed ? &flatbuffers::VerifySizePrefixed : &flatbuffers::Verify;
   const bool valid =
-      options.size_prefixed
-          ? flatbuffers::VerifySizePrefixed(schema, root, data.data(), data.size())
-          : flatbuffers::Verify(schema, root, data.data(), data.size());
+      verify(schema, root, data.data(), data.size(), static_cast<uoffset_t>(max_nesting),
+             static_cast<uoffset_t>(max_tables));
   if (!valid) return fail(ErrorCode::InvalidBuffer, "the buffer does not match the schema");
 
   if (options.check_identifier && !model.identifier.empty() &&
@@ -427,9 +454,9 @@ std::string find_missing_required(const SchemaModel& model, const Node& root) {
 Result<std::vector<std::uint8_t>> encode_buffer(const SchemaModel& model, const Node& root,
                                                 bool size_prefixed) {
   using Encoded = Result<std::vector<std::uint8_t>>;
-  if (!SizeEstimator(model).fits(root)) {
+  if (!LimitCheck(model).fits(root)) {
     return Encoded::failure(
-        {ErrorCode::OutOfRange, "the document exceeds the FlatBuffers size limits"});
+        {ErrorCode::OutOfRange, "the document exceeds the FlatBuffers size or table limits"});
   }
   return Encoded::success(Encoder(model).run(root, size_prefixed));
 }
