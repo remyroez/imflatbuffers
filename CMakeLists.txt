@@ -54,13 +54,24 @@ foreach(target IN ITEMS imflatbuffers imfb_tests imfb_sample)
     endif()
 endforeach()
 
+# The sample compiles two upstream ImGui backends into its own target. Their
+# warnings are not ours to fix, so they must not fail the build.
+if(TARGET imfb_sample)
+    set_source_files_properties(
+        "${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp"
+        "${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp"
+        TARGET_DIRECTORY imfb_sample
+        PROPERTIES COMPILE_OPTIONS "-w")
+endif()
+
 if(IMFB_ENABLE_SANITIZERS)
     # Without no-recover, UBSan prints a report and the process still exits 0.
     foreach(target IN ITEMS flatbuffers imflatbuffers imfb_tests imfb_sample)
         if(TARGET ${target})
             target_compile_options(${target} PRIVATE
                 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
-            target_link_options(${target} PRIVATE -fsanitize=address,undefined)
+            target_link_options(${target} PRIVATE
+                -fsanitize=address,undefined -fno-sanitize-recover=all)
         endif()
     endforeach()
 endif()

@@ -3,14 +3,13 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
-#include <exception>
 #include <iterator>
 #include <limits>
-#include <new>
 #include <type_traits>
 #include <utility>
 
 #include "document_impl.hpp"
+#include "guard.hpp"
 #include "scalar.hpp"
 
 namespace imflatbuffers {
@@ -18,6 +17,7 @@ namespace {
 
 using detail::Bytes;
 using detail::FieldInfo;
+using detail::guarded;
 using detail::Node;
 using detail::SchemaModel;
 using detail::State;
@@ -26,18 +26,6 @@ using detail::ValueType;
 // Committing an edit relies on moving nodes without throwing.
 static_assert(std::is_nothrow_move_constructible_v<Node> &&
               std::is_nothrow_move_assignable_v<Node>);
-
-// The public API reports every failure as an Error, including allocation.
-template <typename R, typename Body>
-R guarded(Body&& body) {
-  try {
-    return body();
-  } catch (const std::bad_alloc&) {
-    return R::failure({ErrorCode::Internal, "out of memory"});
-  } catch (...) {
-    return R::failure({ErrorCode::Internal, "exception"});
-  }
-}
 
 Error path_error(ErrorCode code, std::string_view path, std::string_view reason) {
   std::string detail = "\"";
