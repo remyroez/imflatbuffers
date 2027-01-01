@@ -5,26 +5,32 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   native:
     name: Native (${{ matrix.preset }})
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         preset: [debug, sanitize]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: DeterminateSystems/nix-installer-action@v16
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
 
       - name: Configure (${{ matrix.preset }})
         run: nix develop -c cmake --preset ${{ matrix.preset }}
@@ -33,15 +39,26 @@ jobs:
         run: nix develop -c cmake --build --preset ${{ matrix.preset }}
 
       - name: Test (${{ matrix.preset }})
-        run: nix develop -c ctest --preset ${{ matrix.preset }}
+        run: nix develop -c ctest --preset ${{ matrix.preset }} --no-tests=error
+
+      - name: Sample is linked (${{ matrix.preset }})
+        run: test -x build/${{ matrix.preset }}/samples/sdl3/imfb_sample
 
   web:
     name: Web (Emscripten single-threaded)
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: DeterminateSystems/nix-installer-action@v16
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
 
       - name: Configure Web
         run: >
@@ -57,7 +74,64 @@ jobs:
 
       - name: Verify Web artifacts
         run: |
-          test -f build/web/samples/sdl3/index.html
-          test -f build/web/samples/sdl3/index.js
-          test -f build/web/samples/sdl3/index.wasm
-          test -f build/web/samples/sdl3/index.data
+          for f in index.html index.js index.wasm index.data; do
+            test -s "build/web/samples/sdl3/$f"
+          done
+          nix develop .#web -c bash -euo pipefail -c '
+            binaryen_root="$(em-config BINARYEN_ROOT)"
+            test -x "${binaryen_root}/bin/wasm-opt"
+            "${binaryen_root}/bin/wasm-opt" --all-features --disable-threads --disable-shared-everything --vacuum -o /dev/null build/web/samples/sdl3/index.wasm
+          '
+
+      - name: Stage Pages site
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        run: |
+          mkdir -p _site
+          cp build/web/samples/sdl3/index.html _site/
+          cp build/web/samples/sdl3/index.js _site/
+          cp build/web/samples/sdl3/index.wasm _site/
+          cp build/web/samples/sdl3/index.data _site/
+          touch _site/.nojekyll
+          for f in index.html index.js index.wasm index.data; do
+            test -s "_site/$f"
+          done
+          test -e _site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        with:
+          path: _site
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Scan full git history
+        run: nix develop -c gitleaks detect --source . --redact --no-banner
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: [native, web, gitleaks]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -26,11 +26,13 @@
             git
             flatbuffers
             sdl3
+            gitleaks
           ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
             wayland-scanner
           ];
           buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (with pkgs; [
             libx11
+            libxcb
             libxext
             libxrandr
             libxcursor
