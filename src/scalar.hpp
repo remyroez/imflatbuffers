@@ -10,7 +10,7 @@
 
 #include "schema_model.hpp"
 
-namespace imflatbuffers::detail {
+namespace ImFlatBuffers::detail {
 
 // Unaligned wire-format access.
 template <typename T>
@@ -72,4 +72,4 @@ inline std::int64_t load_integer(const ValueType& type, const char* source) {
   });
 }
 
-}  // namespace imflatbuffers::detail
+}  // namespace ImFlatBuffers::detail

@@ -1,4 +1,4 @@
-#include "imflatbuffers/document.hpp"
+#include "imflatbuffers.h"
 
 #include <algorithm>
 #include <array>
@@ -12,7 +12,7 @@
 #include "guard.hpp"
 #include "scalar.hpp"
 
-namespace imflatbuffers {
+namespace ImFlatBuffers {
 namespace {
 
 using detail::Bytes;
@@ -27,7 +27,7 @@ using detail::ValueType;
 static_assert(std::is_nothrow_move_constructible_v<Node> &&
               std::is_nothrow_move_assignable_v<Node>);
 
-Error path_error(ErrorCode code, std::string_view path, std::string_view reason) {
+Error path_error(ImFbErrorCode code, std::string_view path, std::string_view reason) {
   std::string detail = "\"";
   detail.append(path).append("\": ").append(reason);
   return {code, std::move(detail)};
@@ -54,7 +54,7 @@ struct Target {
 
   const Step& last() const { return steps.back(); }
   const ValueType& type() const { return *steps.back().type; }
-  FieldKind kind() const { return steps.back().type->kind; }
+  ImFbFieldKind kind() const { return steps.back().type->kind; }
   // Element type when the target is a vector. Vectors are always fields.
   const ValueType& element() const { return steps.back().field->element; }
 };
@@ -85,22 +85,22 @@ class PathResolver {
       ++position;
     }
     target_.node = node_;
-    return Result<Target>::success(std::move(target_));
+    return Result<Target>::Success(std::move(target_));
   }
 
  private:
   Result<Target> fail(std::string_view reason) const {
-    return Result<Target>::failure(path_error(ErrorCode::UnknownPath, path_, reason));
+    return Result<Target>::Failure(path_error(ImFbErrorCode_UnknownPath, path_, reason));
   }
 
   bool enter_name(std::string_view name) {
-    if (type_->kind != FieldKind::Table && type_->kind != FieldKind::Struct) return false;
+    if (type_->kind != ImFbFieldKind_Table && type_->kind != ImFbFieldKind_Struct) return false;
     const auto& fields = model_.objects[type_->index].fields;
     const auto found = std::find_if(fields.begin(), fields.end(),
                                     [&](const FieldInfo& field) { return field.name == name; });
     if (found == fields.end()) return false;
     const auto index = static_cast<std::size_t>(found - fields.begin());
-    const bool member = type_->kind == FieldKind::Struct;
+    const bool member = type_->kind == ImFbFieldKind_Struct;
     if (member) {
       target_.offset += found->offset;
     } else {
@@ -114,7 +114,7 @@ class PathResolver {
   }
 
   bool enter_element(std::size_t index) {
-    if (type_->kind != FieldKind::Vector) return false;
+    if (type_->kind != ImFbFieldKind_Vector) return false;
     // The vector itself was the previous step, so its FieldInfo is at hand.
     const ValueType& element = target_.last().field->element;
     if (!node_ || index >= detail::vector_count(*node_, element)) return false;
@@ -130,7 +130,7 @@ class PathResolver {
 
   void push(Step step) {
     type_ = step.type;
-    if (type_->kind == FieldKind::Table) ++target_.tables;
+    if (type_->kind == ImFbFieldKind_Table) ++target_.tables;
     target_.steps.push_back(step);
   }
 
@@ -145,29 +145,29 @@ Result<Target> resolve(const State& state, std::string_view path) {
   return PathResolver(state.model, state.root, path).run();
 }
 
-Result<Target> require_kind(Result<Target> target, std::string_view path, FieldKind kind) {
-  if (target && target.value().kind() != kind) {
-    return Result<Target>::failure(
-        path_error(ErrorCode::TypeMismatch, path, "the field has another type"));
+Result<Target> require_kind(Result<Target> target, std::string_view path, ImFbFieldKind kind) {
+  if (target && target.Value().kind() != kind) {
+    return Result<Target>::Failure(
+        path_error(ImFbErrorCode_TypeMismatch, path, "the field has another type"));
   }
   return target;
 }
 
-Result<Target> resolve(const State& state, std::string_view path, FieldKind kind) {
+Result<Target> resolve(const State& state, std::string_view path, ImFbFieldKind kind) {
   return require_kind(resolve(state, path), path, kind);
 }
 
 // For writes. A deprecated field answers ReadOnly even when the type is wrong.
 Result<Target> resolve_writable(const State& state, std::string_view path) {
   auto target = resolve(state, path);
-  if (target && target.value().read_only) {
-    return Result<Target>::failure(
-        path_error(ErrorCode::ReadOnly, path, "the field is deprecated"));
+  if (target && target.Value().read_only) {
+    return Result<Target>::Failure(
+        path_error(ImFbErrorCode_ReadOnly, path, "the field is deprecated"));
   }
   return target;
 }
 
-Result<Target> resolve_writable(const State& state, std::string_view path, FieldKind kind) {
+Result<Target> resolve_writable(const State& state, std::string_view path, ImFbFieldKind kind) {
   return require_kind(resolve_writable(state, path), path, kind);
 }
 
@@ -207,8 +207,8 @@ bool fits_integer(const ValueType& type, T value) {
 template <typename Apply>
 Result<void> edit(State& state, std::string_view path, const Target& target, Apply&& apply) {
   if (target.tables > detail::max_nesting) {
-    return Result<void>::failure(
-        path_error(ErrorCode::DepthExceeded, path, "tables nest more than 64 levels deep"));
+    return Result<void>::Failure(
+        path_error(ImFbErrorCode_DepthExceeded, path, "tables nest more than 64 levels deep"));
   }
   Node* node = &state.root;
   Node* anchor = nullptr;
@@ -233,7 +233,7 @@ Result<void> edit(State& state, std::string_view path, const Target& target, App
   apply(*node, target.offset);
   if (anchor) *anchor = std::move(fresh);
   state.dirty = true;
-  return Result<void>::success();
+  return Result<void>::Success();
 }
 
 Result<void> write_scalar(State& state, std::string_view path, const Target& target,
@@ -245,21 +245,21 @@ Result<void> write_scalar(State& state, std::string_view path, const Target& tar
 }
 
 Error out_of_range(std::string_view path) {
-  return path_error(ErrorCode::OutOfRange, path, "the value does not fit the field");
+  return path_error(ImFbErrorCode_OutOfRange, path, "the value does not fit the field");
 }
 
-// Checks shared by vector_erase and vector_swap, which never create a vector.
+// Checks shared by VectorErase and VectorSwap, which never create a vector.
 Result<Target> resolve_elements(const State& state, std::string_view path, std::size_t a,
                                 std::size_t b) {
-  auto result = resolve_writable(state, path, FieldKind::Vector);
+  auto result = resolve_writable(state, path, ImFbFieldKind_Vector);
   if (!result) return result;
-  const Target& target = result.value();
+  const Target& target = result.Value();
   if (!target.node) {
-    return Result<Target>::failure(
-        path_error(ErrorCode::TypeMismatch, path, "the vector is absent"));
+    return Result<Target>::Failure(
+        path_error(ImFbErrorCode_TypeMismatch, path, "the vector is absent"));
   }
   if (std::max(a, b) >= detail::vector_count(*target.node, target.element())) {
-    return Result<Target>::failure(path_error(ErrorCode::UnknownPath, path, "no such element"));
+    return Result<Target>::Failure(path_error(ImFbErrorCode_UnknownPath, path, "no such element"));
   }
   return result;
 }
@@ -267,29 +267,29 @@ Result<Target> resolve_elements(const State& state, std::string_view path, std::
 FieldView make_view(const SchemaModel& model, const FieldInfo& field, const Node* node,
                     std::size_t offset) {
   FieldView view;
-  view.name = field.name;
-  view.kind = field.type.kind;
-  view.presence = node ? Presence::Present : Presence::Absent;
-  view.deprecated = field.deprecated;
-  view.required = field.required;
+  view.Name = field.name;
+  view.Kind = field.type.kind;
+  view.Presence = node ? ImFbPresence_Present : ImFbPresence_Absent;
+  view.Deprecated = field.deprecated;
+  view.Required = field.required;
   if (!field.default_bytes.empty()) {
-    view.default_text = field.optional_scalar
+    view.DefaultText = field.optional_scalar
                             ? "null"
                             : format_scalar(model, field.type, field.default_bytes.data());
   }
   if (!node) return view;
   switch (field.type.kind) {
-    case FieldKind::String:
-      view.value_text = node->bytes;
+    case ImFbFieldKind_String:
+      view.ValueText = node->bytes;
       break;
-    case FieldKind::Vector:
-      view.value_text = '[' + std::to_string(detail::vector_count(*node, field.element)) + ']';
+    case ImFbFieldKind_Vector:
+      view.ValueText = '[' + std::to_string(detail::vector_count(*node, field.element)) + ']';
       break;
-    case FieldKind::Struct:
-    case FieldKind::Table:
+    case ImFbFieldKind_Struct:
+    case ImFbFieldKind_Table:
       break;
     default:
-      view.value_text = format_scalar(model, field.type, node->bytes.data() + offset);
+      view.ValueText = format_scalar(model, field.type, node->bytes.data() + offset);
       break;
   }
   return view;
@@ -298,28 +298,28 @@ FieldView make_view(const SchemaModel& model, const FieldInfo& field, const Node
 Result<Buffer> build(const State& state) {
   if (const std::string missing = detail::find_missing_required(state.model, state.root);
       !missing.empty()) {
-    return Result<Buffer>::failure(
-        path_error(ErrorCode::RequiredField, missing, "the required field is absent"));
+    return Result<Buffer>::Failure(
+        path_error(ImFbErrorCode_RequiredField, missing, "the required field is absent"));
   }
-  auto bytes = detail::encode_buffer(state.model, state.root, state.options.size_prefixed);
-  if (!bytes) return Result<Buffer>::failure(bytes.error());
-  return Result<Buffer>::success({std::move(bytes).value(), state.options.size_prefixed});
+  auto bytes = detail::encode_buffer(state.model, state.root, state.options.SizePrefixed);
+  if (!bytes) return Result<Buffer>::Failure(bytes.Error());
+  return Result<Buffer>::Success({std::move(bytes).Value(), state.options.SizePrefixed});
 }
 
-// Copies and verifies the schema. Shared by load and create_empty.
+// Copies and verifies the schema. Shared by load and CreateEmpty.
 Result<void> open_schema(State& state, std::span<const std::uint8_t> schema_bfbs) {
   state.schema.assign(schema_bfbs.begin(), schema_bfbs.end());
-  const Error broken{ErrorCode::InvalidSchema, "the schema is not a valid .bfbs buffer"};
+  const Error broken{ImFbErrorCode_InvalidSchema, "the schema is not a valid .bfbs buffer"};
   // The verifier asserts on larger input.
   if (state.schema.size() >= static_cast<std::size_t>(FLATBUFFERS_MAX_BUFFER_SIZE)) {
-    return Result<void>::failure(broken);
+    return Result<void>::Failure(broken);
   }
   flatbuffers::Verifier verifier(state.schema.data(), state.schema.size());
-  if (!reflection::VerifySchemaBuffer(verifier)) return Result<void>::failure(broken);
+  if (!reflection::VerifySchemaBuffer(verifier)) return Result<void>::Failure(broken);
   auto model = detail::compile_schema(*reflection::GetSchema(state.schema.data()));
-  if (!model) return Result<void>::failure(model.error());
-  state.model = std::move(model).value();
-  return Result<void>::success();
+  if (!model) return Result<void>::Failure(model.Error());
+  state.model = std::move(model).Value();
+  return Result<void>::Success();
 }
 
 }  // namespace
@@ -331,301 +331,301 @@ Document::Document(Document&&) noexcept = default;
 Document& Document::operator=(Document&&) noexcept = default;
 Document::~Document() = default;
 
-Result<Document> Document::load(std::span<const std::uint8_t> schema_bfbs,
+Result<Document> Document::Load(std::span<const std::uint8_t> schema_bfbs,
                                 std::span<const std::uint8_t> data, LoadOptions options) {
   return guarded<Result<Document>>([&] {
     if (schema_bfbs.empty() || data.empty()) {
-      return Result<Document>::failure(
-          {ErrorCode::EmptyInput, schema_bfbs.empty() ? "the schema is empty" : "the data is empty"});
+      return Result<Document>::Failure(
+          {ImFbErrorCode_EmptyInput, schema_bfbs.empty() ? "the schema is empty" : "the data is empty"});
     }
     auto impl = std::make_unique<Impl>();
     impl->options = options;
     if (auto opened = open_schema(*impl, schema_bfbs); !opened) {
-      return Result<Document>::failure(opened.error());
+      return Result<Document>::Failure(opened.Error());
     }
     impl->baseline.assign(data.begin(), data.end());
     const auto& schema = *reflection::GetSchema(impl->schema.data());
     if (auto verified = detail::verify_buffer(schema, impl->model, impl->baseline, options);
         !verified) {
-      return Result<Document>::failure(verified.error());
+      return Result<Document>::Failure(verified.Error());
     }
-    impl->root = detail::decode_buffer(impl->model, impl->baseline, options.size_prefixed);
+    impl->root = detail::decode_buffer(impl->model, impl->baseline, options.SizePrefixed);
     // The reflection verifier lets a missing required string or vector pass.
     if (const std::string missing = detail::find_missing_required(impl->model, impl->root);
         !missing.empty()) {
-      return Result<Document>::failure(
-          path_error(ErrorCode::InvalidBuffer, missing, "the required field is absent"));
+      return Result<Document>::Failure(
+          path_error(ImFbErrorCode_InvalidBuffer, missing, "the required field is absent"));
     }
-    return Result<Document>::success(Document(std::move(impl)));
+    return Result<Document>::Success(Document(std::move(impl)));
   });
 }
 
-Result<Document> Document::create_empty(std::span<const std::uint8_t> schema_bfbs,
+Result<Document> Document::CreateEmpty(std::span<const std::uint8_t> schema_bfbs,
                                         LoadOptions options) {
   return guarded<Result<Document>>([&] {
     if (schema_bfbs.empty()) {
-      return Result<Document>::failure({ErrorCode::EmptyInput, "the schema is empty"});
+      return Result<Document>::Failure({ImFbErrorCode_EmptyInput, "the schema is empty"});
     }
     auto impl = std::make_unique<Impl>();
     impl->options = options;
     if (auto opened = open_schema(*impl, schema_bfbs); !opened) {
-      return Result<Document>::failure(opened.error());
+      return Result<Document>::Failure(opened.Error());
     }
     impl->root = detail::make_empty(impl->model, impl->model.root);
     // Not build(): the root of an empty document may lack required fields.
-    auto bytes = detail::encode_buffer(impl->model, impl->root, options.size_prefixed);
-    if (!bytes) return Result<Document>::failure(bytes.error());
-    impl->baseline = std::move(bytes).value();
-    return Result<Document>::success(Document(std::move(impl)));
+    auto bytes = detail::encode_buffer(impl->model, impl->root, options.SizePrefixed);
+    if (!bytes) return Result<Document>::Failure(bytes.Error());
+    impl->baseline = std::move(bytes).Value();
+    return Result<Document>::Success(Document(std::move(impl)));
   });
 }
 
-const LoadOptions& Document::options() const { return impl_->options; }
+const LoadOptions& Document::Options() const { return impl_->options; }
 
-bool Document::dirty() const noexcept { return impl_->dirty; }
+bool Document::IsDirty() const noexcept { return impl_->dirty; }
 
-void Document::revert() {
+void Document::Revert() {
   if (!impl_->dirty) return;
   try {
     impl_->root =
-        detail::decode_buffer(impl_->model, impl_->baseline, impl_->options.size_prefixed);
+        detail::decode_buffer(impl_->model, impl_->baseline, impl_->options.SizePrefixed);
     impl_->dirty = false;
   } catch (...) {
     // Out of memory: the edits stay, and dirty() still reports them.
   }
 }
 
-Result<Buffer> Document::rebuild() const {
+Result<Buffer> Document::Rebuild() const {
   return guarded<Result<Buffer>>([&] { return build(*impl_); });
 }
 
-Result<Buffer> Document::rebuild_and_commit() {
+Result<Buffer> Document::RebuildAndCommit() {
   return guarded<Result<Buffer>>([&] {
     auto buffer = build(*impl_);
     if (!buffer) return buffer;
-    std::vector<std::uint8_t> baseline = buffer.value().bytes;
+    std::vector<std::uint8_t> baseline = buffer.Value().Bytes;
     impl_->baseline = std::move(baseline);
     impl_->dirty = false;
     return buffer;
   });
 }
 
-std::span<const std::uint8_t> Document::schema_bytes() const { return impl_->schema; }
+std::span<const std::uint8_t> Document::SchemaBytes() const { return impl_->schema; }
 
-std::span<const std::uint8_t> Document::baseline_bytes() const { return impl_->baseline; }
+std::span<const std::uint8_t> Document::BaselineBytes() const { return impl_->baseline; }
 
 // --- Presence ----------------------------------------------------------------
 
-Result<Presence> Document::presence(std::string_view path) const {
-  return guarded<Result<Presence>>([&] {
+Result<ImFbPresence> Document::Presence(std::string_view path) const {
+  return guarded<Result<ImFbPresence>>([&] {
     auto target = resolve(*impl_, path);
-    if (!target) return Result<Presence>::failure(target.error());
-    return Result<Presence>::success(target.value().node ? Presence::Present : Presence::Absent);
+    if (!target) return Result<ImFbPresence>::Failure(target.Error());
+    return Result<ImFbPresence>::Success(target.Value().node ? ImFbPresence_Present : ImFbPresence_Absent);
   });
 }
 
-Result<void> Document::clear(std::string_view path) {
+Result<void> Document::Clear(std::string_view path) {
   return guarded<Result<void>>([&] {
     auto result = resolve_writable(*impl_, path);
-    if (!result) return Result<void>::failure(result.error());
-    const Target& target = result.value();
+    if (!result) return Result<void>::Failure(result.Error());
+    const Target& target = result.Value();
     if (target.last().kind != Step::Kind::Field) {
-      return Result<void>::failure(
-          path_error(ErrorCode::TypeMismatch, path, "only a table field can be cleared"));
+      return Result<void>::Failure(
+          path_error(ImFbErrorCode_TypeMismatch, path, "only a table field can be cleared"));
     }
     if (target.last().field->required) {
-      return Result<void>::failure(
-          path_error(ErrorCode::RequiredField, path, "the field is required"));
+      return Result<void>::Failure(
+          path_error(ImFbErrorCode_RequiredField, path, "the field is required"));
     }
     if (target.node) {
       return edit(*impl_, path, target, [](Node& node, std::size_t) { node = Node{}; });
     }
     impl_->dirty = true;
-    return Result<void>::success();
+    return Result<void>::Success();
   });
 }
 
-Result<void> Document::set_present(std::string_view path) {
+Result<void> Document::SetPresent(std::string_view path) {
   return guarded<Result<void>>([&] {
     auto target = resolve_writable(*impl_, path);
-    if (!target) return Result<void>::failure(target.error());
-    if (target.value().last().kind != Step::Kind::Field) {
-      return Result<void>::failure(
-          path_error(ErrorCode::TypeMismatch, path, "only a table field can be absent"));
+    if (!target) return Result<void>::Failure(target.Error());
+    if (target.Value().last().kind != Step::Kind::Field) {
+      return Result<void>::Failure(
+          path_error(ImFbErrorCode_TypeMismatch, path, "only a table field can be absent"));
     }
-    return edit(*impl_, path, target.value(), [](Node&, std::size_t) {});
+    return edit(*impl_, path, target.Value(), [](Node&, std::size_t) {});
   });
 }
 
 // --- Scalars, enums, and strings ---------------------------------------------
 
-Result<bool> Document::get_bool(std::string_view path) const {
+Result<bool> Document::GetBool(std::string_view path) const {
   return guarded<Result<bool>>([&] {
-    auto target = resolve(*impl_, path, FieldKind::Bool);
-    if (!target) return Result<bool>::failure(target.error());
-    return Result<bool>::success(*scalar_source(target.value()) != 0);
+    auto target = resolve(*impl_, path, ImFbFieldKind_Bool);
+    if (!target) return Result<bool>::Failure(target.Error());
+    return Result<bool>::Success(*scalar_source(target.Value()) != 0);
   });
 }
 
-Result<void> Document::set_bool(std::string_view path, bool value) {
+Result<void> Document::SetBool(std::string_view path, bool value) {
   return guarded<Result<void>>([&] {
-    auto target = resolve_writable(*impl_, path, FieldKind::Bool);
-    if (!target) return Result<void>::failure(target.error());
-    return write_scalar(*impl_, path, target.value(), Bytes(1, value ? '\1' : '\0'));
+    auto target = resolve_writable(*impl_, path, ImFbFieldKind_Bool);
+    if (!target) return Result<void>::Failure(target.Error());
+    return write_scalar(*impl_, path, target.Value(), Bytes(1, value ? '\1' : '\0'));
   });
 }
 
-Result<std::int64_t> Document::get_int(std::string_view path) const {
+Result<std::int64_t> Document::GetInt(std::string_view path) const {
   return guarded<Result<std::int64_t>>([&] {
-    auto target = resolve(*impl_, path, FieldKind::Int);
-    if (!target) return Result<std::int64_t>::failure(target.error());
-    return Result<std::int64_t>::success(
-        detail::load_integer(target.value().type(), scalar_source(target.value())));
+    auto target = resolve(*impl_, path, ImFbFieldKind_Int);
+    if (!target) return Result<std::int64_t>::Failure(target.Error());
+    return Result<std::int64_t>::Success(
+        detail::load_integer(target.Value().type(), scalar_source(target.Value())));
   });
 }
 
-Result<void> Document::set_int(std::string_view path, std::int64_t value) {
+Result<void> Document::SetInt(std::string_view path, std::int64_t value) {
   return guarded<Result<void>>([&] {
-    auto target = resolve_writable(*impl_, path, FieldKind::Int);
-    if (!target) return Result<void>::failure(target.error());
-    const ValueType& type = target.value().type();
-    if (!fits_integer(type, value)) return Result<void>::failure(out_of_range(path));
-    return write_scalar(*impl_, path, target.value(), integer_bytes(type, value));
+    auto target = resolve_writable(*impl_, path, ImFbFieldKind_Int);
+    if (!target) return Result<void>::Failure(target.Error());
+    const ValueType& type = target.Value().type();
+    if (!fits_integer(type, value)) return Result<void>::Failure(out_of_range(path));
+    return write_scalar(*impl_, path, target.Value(), integer_bytes(type, value));
   });
 }
 
-Result<std::uint64_t> Document::get_uint(std::string_view path) const {
+Result<std::uint64_t> Document::GetUInt(std::string_view path) const {
   return guarded<Result<std::uint64_t>>([&] {
-    auto target = resolve(*impl_, path, FieldKind::UInt);
-    if (!target) return Result<std::uint64_t>::failure(target.error());
-    return Result<std::uint64_t>::success(static_cast<std::uint64_t>(
-        detail::load_integer(target.value().type(), scalar_source(target.value()))));
+    auto target = resolve(*impl_, path, ImFbFieldKind_UInt);
+    if (!target) return Result<std::uint64_t>::Failure(target.Error());
+    return Result<std::uint64_t>::Success(static_cast<std::uint64_t>(
+        detail::load_integer(target.Value().type(), scalar_source(target.Value()))));
   });
 }
 
-Result<void> Document::set_uint(std::string_view path, std::uint64_t value) {
+Result<void> Document::SetUInt(std::string_view path, std::uint64_t value) {
   return guarded<Result<void>>([&] {
-    auto target = resolve_writable(*impl_, path, FieldKind::UInt);
-    if (!target) return Result<void>::failure(target.error());
-    const ValueType& type = target.value().type();
-    if (!fits_integer(type, value)) return Result<void>::failure(out_of_range(path));
-    return write_scalar(*impl_, path, target.value(), integer_bytes(type, value));
+    auto target = resolve_writable(*impl_, path, ImFbFieldKind_UInt);
+    if (!target) return Result<void>::Failure(target.Error());
+    const ValueType& type = target.Value().type();
+    if (!fits_integer(type, value)) return Result<void>::Failure(out_of_range(path));
+    return write_scalar(*impl_, path, target.Value(), integer_bytes(type, value));
   });
 }
 
-Result<double> Document::get_real(std::string_view path) const {
+Result<double> Document::GetReal(std::string_view path) const {
   return guarded<Result<double>>([&] {
-    auto target = resolve(*impl_, path, FieldKind::Float);
-    if (!target) return Result<double>::failure(target.error());
-    const char* source = scalar_source(target.value());
-    return Result<double>::success(target.value().type().base == reflection::Float
+    auto target = resolve(*impl_, path, ImFbFieldKind_Float);
+    if (!target) return Result<double>::Failure(target.Error());
+    const char* source = scalar_source(target.Value());
+    return Result<double>::Success(target.Value().type().base == reflection::Float
                                        ? static_cast<double>(detail::load_scalar<float>(source))
                                        : detail::load_scalar<double>(source));
   });
 }
 
-Result<void> Document::set_real(std::string_view path, double value) {
+Result<void> Document::SetReal(std::string_view path, double value) {
   return guarded<Result<void>>([&] {
-    auto target = resolve_writable(*impl_, path, FieldKind::Float);
-    if (!target) return Result<void>::failure(target.error());
-    if (target.value().type().base == reflection::Double) {
-      return write_scalar(*impl_, path, target.value(), detail::store_scalar(value));
+    auto target = resolve_writable(*impl_, path, ImFbFieldKind_Float);
+    if (!target) return Result<void>::Failure(target.Error());
+    if (target.Value().type().base == reflection::Double) {
+      return write_scalar(*impl_, path, target.Value(), detail::store_scalar(value));
     }
-    if (!detail::fits_float(value)) return Result<void>::failure(out_of_range(path));
-    return write_scalar(*impl_, path, target.value(),
+    if (!detail::fits_float(value)) return Result<void>::Failure(out_of_range(path));
+    return write_scalar(*impl_, path, target.Value(),
                         detail::store_scalar(static_cast<float>(value)));
   });
 }
 
-Result<std::string> Document::get_string(std::string_view path) const {
+Result<std::string> Document::GetString(std::string_view path) const {
   return guarded<Result<std::string>>([&] {
-    auto target = resolve(*impl_, path, FieldKind::String);
-    if (!target) return Result<std::string>::failure(target.error());
-    const Node* node = target.value().node;
-    return Result<std::string>::success(node ? node->bytes : std::string());
+    auto target = resolve(*impl_, path, ImFbFieldKind_String);
+    if (!target) return Result<std::string>::Failure(target.Error());
+    const Node* node = target.Value().node;
+    return Result<std::string>::Success(node ? node->bytes : std::string());
   });
 }
 
-Result<void> Document::set_string(std::string_view path, std::string_view value) {
+Result<void> Document::SetString(std::string_view path, std::string_view value) {
   return guarded<Result<void>>([&] {
-    auto target = resolve_writable(*impl_, path, FieldKind::String);
-    if (!target) return Result<void>::failure(target.error());
+    auto target = resolve_writable(*impl_, path, ImFbFieldKind_String);
+    if (!target) return Result<void>::Failure(target.Error());
     Bytes bytes(value);
-    return edit(*impl_, path, target.value(),
+    return edit(*impl_, path, target.Value(),
                 [&](Node& node, std::size_t) { node.bytes = std::move(bytes); });
   });
 }
 
-Result<std::string> Document::get_enum_name(std::string_view path) const {
+Result<std::string> Document::GetEnumName(std::string_view path) const {
   return guarded<Result<std::string>>([&] {
-    auto target = resolve(*impl_, path, FieldKind::Enum);
-    if (!target) return Result<std::string>::failure(target.error());
-    return Result<std::string>::success(detail::format_scalar(
-        impl_->model, target.value().type(), scalar_source(target.value())));
+    auto target = resolve(*impl_, path, ImFbFieldKind_Enum);
+    if (!target) return Result<std::string>::Failure(target.Error());
+    return Result<std::string>::Success(detail::format_scalar(
+        impl_->model, target.Value().type(), scalar_source(target.Value())));
   });
 }
 
-Result<std::int64_t> Document::get_enum_value(std::string_view path) const {
+Result<std::int64_t> Document::GetEnumValue(std::string_view path) const {
   return guarded<Result<std::int64_t>>([&] {
-    auto target = resolve(*impl_, path, FieldKind::Enum);
-    if (!target) return Result<std::int64_t>::failure(target.error());
-    return Result<std::int64_t>::success(
-        detail::load_integer(target.value().type(), scalar_source(target.value())));
+    auto target = resolve(*impl_, path, ImFbFieldKind_Enum);
+    if (!target) return Result<std::int64_t>::Failure(target.Error());
+    return Result<std::int64_t>::Success(
+        detail::load_integer(target.Value().type(), scalar_source(target.Value())));
   });
 }
 
-Result<void> Document::set_enum(std::string_view path, std::string_view enumerator_name) {
+Result<void> Document::SetEnum(std::string_view path, std::string_view enumerator_name) {
   return guarded<Result<void>>([&] {
-    auto target = resolve_writable(*impl_, path, FieldKind::Enum);
-    if (!target) return Result<void>::failure(target.error());
-    const ValueType& type = target.value().type();
+    auto target = resolve_writable(*impl_, path, ImFbFieldKind_Enum);
+    if (!target) return Result<void>::Failure(target.Error());
+    const ValueType& type = target.Value().type();
     const auto& values = impl_->model.enums[type.index].values;
     const auto found = std::find_if(values.begin(), values.end(), [&](const auto& value) {
       return value.first == enumerator_name;
     });
     if (found == values.end()) {
-      return Result<void>::failure(
-          path_error(ErrorCode::TypeMismatch, path, "no such enumerator"));
+      return Result<void>::Failure(
+          path_error(ImFbErrorCode_TypeMismatch, path, "no such enumerator"));
     }
-    return write_scalar(*impl_, path, target.value(), integer_bytes(type, found->second));
+    return write_scalar(*impl_, path, target.Value(), integer_bytes(type, found->second));
   });
 }
 
-Result<std::vector<std::string>> Document::enum_names(std::string_view path) const {
+Result<std::vector<std::string>> Document::EnumNames(std::string_view path) const {
   using Names = std::vector<std::string>;
   return guarded<Result<Names>>([&] {
-    auto target = resolve(*impl_, path, FieldKind::Enum);
-    if (!target) return Result<Names>::failure(target.error());
-    const ValueType& type = target.value().type();
+    auto target = resolve(*impl_, path, ImFbFieldKind_Enum);
+    if (!target) return Result<Names>::Failure(target.Error());
+    const ValueType& type = target.Value().type();
     Names names;
     for (const auto& value : impl_->model.enums[type.index].values) names.push_back(value.first);
-    return Result<Names>::success(std::move(names));
+    return Result<Names>::Success(std::move(names));
   });
 }
 
 // --- Vectors -----------------------------------------------------------------
 
-Result<std::size_t> Document::vector_size(std::string_view path) const {
+Result<std::size_t> Document::VectorSize(std::string_view path) const {
   return guarded<Result<std::size_t>>([&] {
-    auto target = resolve(*impl_, path, FieldKind::Vector);
-    if (!target) return Result<std::size_t>::failure(target.error());
-    const Node* node = target.value().node;
-    return Result<std::size_t>::success(
-        node ? detail::vector_count(*node, target.value().element()) : 0);
+    auto target = resolve(*impl_, path, ImFbFieldKind_Vector);
+    if (!target) return Result<std::size_t>::Failure(target.Error());
+    const Node* node = target.Value().node;
+    return Result<std::size_t>::Success(
+        node ? detail::vector_count(*node, target.Value().element()) : 0);
   });
 }
 
-Result<void> Document::vector_resize(std::string_view path, std::size_t size) {
+Result<void> Document::VectorResize(std::string_view path, std::size_t size) {
   return guarded<Result<void>>([&] {
-    auto result = resolve_writable(*impl_, path, FieldKind::Vector);
-    if (!result) return Result<void>::failure(result.error());
-    Target& target = result.value();
+    auto result = resolve_writable(*impl_, path, ImFbFieldKind_Vector);
+    if (!result) return Result<void>::Failure(result.Error());
+    Target& target = result.Value();
     const ValueType& element = target.element();
     if (size > static_cast<std::size_t>(FLATBUFFERS_MAX_BUFFER_SIZE) / element.size) {
-      return Result<void>::failure(out_of_range(path));
+      return Result<void>::Failure(out_of_range(path));
     }
     // New elements sit one table deeper than the vector.
-    if (element.kind == FieldKind::Table && size > 0) ++target.tables;
+    if (element.kind == ImFbFieldKind_Table && size > 0) ++target.tables;
     return edit(*impl_, path, target, [&](Node& node, std::size_t) {
       if (element.is_inline()) {
         node.bytes.resize(size * element.size, '\0');
@@ -643,12 +643,12 @@ Result<void> Document::vector_resize(std::string_view path, std::size_t size) {
   });
 }
 
-Result<void> Document::vector_erase(std::string_view path, std::size_t index) {
+Result<void> Document::VectorErase(std::string_view path, std::size_t index) {
   return guarded<Result<void>>([&] {
     auto target = resolve_elements(*impl_, path, index, index);
-    if (!target) return Result<void>::failure(target.error());
-    const ValueType& element = target.value().element();
-    return edit(*impl_, path, target.value(), [&](Node& node, std::size_t) {
+    if (!target) return Result<void>::Failure(target.Error());
+    const ValueType& element = target.Value().element();
+    return edit(*impl_, path, target.Value(), [&](Node& node, std::size_t) {
       if (element.is_inline()) {
         node.bytes.erase(index * element.size, element.size);
       } else {
@@ -658,12 +658,12 @@ Result<void> Document::vector_erase(std::string_view path, std::size_t index) {
   });
 }
 
-Result<void> Document::vector_swap(std::string_view path, std::size_t a, std::size_t b) {
+Result<void> Document::VectorSwap(std::string_view path, std::size_t a, std::size_t b) {
   return guarded<Result<void>>([&] {
     auto target = resolve_elements(*impl_, path, a, b);
-    if (!target) return Result<void>::failure(target.error());
-    const ValueType& element = target.value().element();
-    return edit(*impl_, path, target.value(), [&](Node& node, std::size_t) {
+    if (!target) return Result<void>::Failure(target.Error());
+    const ValueType& element = target.Value().element();
+    return edit(*impl_, path, target.Value(), [&](Node& node, std::size_t) {
       if (a == b) return;
       if (element.is_inline()) {
         char* const bytes = node.bytes.data();
@@ -678,7 +678,7 @@ Result<void> Document::vector_swap(std::string_view path, std::size_t a, std::si
 
 // --- Listing -----------------------------------------------------------------
 
-Result<std::vector<FieldView>> Document::fields(std::string_view object_path) const {
+Result<std::vector<FieldView>> Document::Fields(std::string_view object_path) const {
   using Views = std::vector<FieldView>;
   return guarded<Result<Views>>([&] {
     const ValueType* type = &impl_->model.root;
@@ -686,28 +686,28 @@ Result<std::vector<FieldView>> Document::fields(std::string_view object_path) co
     std::size_t offset = 0;
     if (!object_path.empty()) {
       auto target = resolve(*impl_, object_path);
-      if (!target) return Result<Views>::failure(target.error());
-      type = &target.value().type();
-      node = target.value().node;
-      offset = target.value().offset;
+      if (!target) return Result<Views>::Failure(target.Error());
+      type = &target.Value().type();
+      node = target.Value().node;
+      offset = target.Value().offset;
     }
-    if (type->kind != FieldKind::Table && type->kind != FieldKind::Struct) {
-      return Result<Views>::failure(path_error(ErrorCode::TypeMismatch, object_path,
+    if (type->kind != ImFbFieldKind_Table && type->kind != ImFbFieldKind_Struct) {
+      return Result<Views>::Failure(path_error(ImFbErrorCode_TypeMismatch, object_path,
                                                "the field is not a table or struct"));
     }
     const auto& fields = impl_->model.objects[type->index].fields;
     Views views;
     views.reserve(fields.size());
     for (std::size_t i = 0; i < fields.size(); ++i) {
-      if (type->kind == FieldKind::Struct) {
+      if (type->kind == ImFbFieldKind_Struct) {
         views.push_back(make_view(impl_->model, fields[i], node, offset + fields[i].offset));
       } else {
         const Node* child = node && node->children[i].present ? &node->children[i] : nullptr;
         views.push_back(make_view(impl_->model, fields[i], child, 0));
       }
     }
-    return Result<Views>::success(std::move(views));
+    return Result<Views>::Success(std::move(views));
   });
 }
 
-}  // namespace imflatbuffers
+}  // namespace ImFlatBuffers

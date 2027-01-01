@@ -27,10 +27,10 @@
 ### マイルストーン 1: コアライブラリ（実装済み — `main` 統合前）
 
 * [`cmake/imfb_dependencies.cmake`](../cmake/imfb_dependencies.cmake) で FlatBuffers `v25.12.19`（Apache-2.0）と Dear ImGui `v1.93.1`（MIT、ドッキングなし、`imfb_imgui` 静的ライブラリ）を `FetchContent` で固定取得し、Nix のライブラリをリンクせず `flatc 25.12.19` のみを利用する構成を実装した。
-* `include/imflatbuffers/` の 5 ヘッダ（`version.hpp`, `error.hpp`, `document.hpp`, `editor.hpp`, `imflatbuffers.hpp`）と `src/`（`schema_model.cpp`, `codec.cpp`, `document.cpp`, `editor.cpp`）により、SDL 非依存の C++20 静的ライブラリ `imflatbuffers` を実装した。
+* `include/imflatbuffers.h`（ImGui 準拠命名の単一公開ヘッダ）と `src/`（`schema_model.cpp`, `codec.cpp`, `document.cpp`, `editor.cpp`）により、SDL 非依存の C++20 静的ライブラリ `imflatbuffers` を実装した。
 * 実行時の `.bfbs` とデータバッファを検証・走査し、`flatbuffers::FlatBufferBuilder`（`ForceDefaults(true)`）で新しいバッファを再構築する（インプレース延長なし）。
 * 初期対象型（`bool`、8〜64 ビット符号付き・符号なし整数、`float`、`double`、`enum`、`string`、`struct`、`table`、入れ子 `table`（深度 64 まで）、それらの `vector`、既定値、`(required)`、`file_identifier`、サイズ接頭辞有無）と、`deprecated` フィールドの読み取り専用表示および再構築時ルール（`present` はそのまま写し、`absent` は書かない）を実装した。
-* `union`、`union` の `vector`、固定長 `array`、64 ビットオフセット / `Vector64` を `ErrorCode::UnsupportedType` で拒否する。
+* `union`、`union` の `vector`、固定長 `array`、64 ビットオフセット / `Vector64` を `ImFbErrorCode_UnsupportedType` で拒否する。
 
 ### マイルストーン 2: ホストテストとサニタイザ検証（実装済み — `main` 統合前）
 
@@ -86,7 +86,7 @@
 * Implemented the SDL-independent C++20 static library `imflatbuffers` across five public headers (`version.hpp`, `error.hpp`, `document.hpp`, `editor.hpp`, `imflatbuffers.hpp`) and four `src/` units (`schema_model.cpp`, `codec.cpp`, `document.cpp`, `editor.cpp`).
 * Implemented runtime `.bfbs` and data buffer verification/traversal and full bottom-up buffer reconstruction via a fresh `flatbuffers::FlatBufferBuilder` (`ForceDefaults(true)`, no in-place growth).
 * Covered the locked initial type scope (`bool`, 8–64-bit signed/unsigned integers, `float`, `double`, `enum`, `string`, `struct`, `table`, nested tables up to depth 64, vectors of those types, defaults, `(required)`, `file_identifier`, optional size prefix) and read-only `deprecated` handling (`present` values copied through unchanged on rebuild, `absent` values omitted).
-* Rejected `union`, vectors of `union`, fixed-length `array`, and 64-bit offsets / `Vector64` with `ErrorCode::UnsupportedType`.
+* Rejected `union`, vectors of `union`, fixed-length `array`, and 64-bit offsets / `Vector64` with `ImFbErrorCode_UnsupportedType`.
 
 ### Milestone 2: Host Tests and Sanitizer Gate (Implemented — Pre-`main` Integration)
 

@@ -1,4 +1,4 @@
-#include "imflatbuffers/editor.hpp"
+#include "imflatbuffers.h"
 
 #include <cstdint>
 #include <functional>
@@ -16,7 +16,7 @@
 #include "guard.hpp"
 #include "scalar.hpp"
 
-namespace imflatbuffers {
+namespace ImFlatBuffers {
 namespace {
 
 using detail::FieldInfo;
@@ -74,7 +74,7 @@ class Painter {
     read_only_ = read_only_ || field.deprecated;
     if (node.present) {
       const auto buttons = [&] { field_buttons(field, true, path); };
-      if (field.type.kind == FieldKind::Vector) {
+      if (field.type.kind == ImFbFieldKind_Vector) {
         draw_vector(field, node, path, buttons);
       } else {
         draw_value(field.name, field.type, node, 0, path, buttons);
@@ -89,7 +89,7 @@ class Painter {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(field.name.c_str());
     ImGui::SameLine();
-    if (field.type.kind == FieldKind::String) {
+    if (field.type.kind == ImFbFieldKind_String) {
       ImGui::TextDisabled("(absent) default: \"\"");
     } else if (field.default_bytes.empty()) {
       ImGui::TextDisabled("(absent)");
@@ -111,13 +111,13 @@ class Painter {
     if (!present || both) {
       ImGui::SameLine();
       if (button("Set", !present)) {
-        push([path](Document& document) { return document.set_present(path); });
+        push([path](Document& document) { return document.SetPresent(path); });
       }
     }
     if (!field.required && (present || both)) {
       ImGui::SameLine();
       if (button("Clear", present)) {
-        push([path](Document& document) { return document.clear(path); });
+        push([path](Document& document) { return document.Clear(path); });
       }
     }
   }
@@ -128,20 +128,20 @@ class Painter {
   void draw_value(const std::string& label, const ValueType& type, const Node& node,
                   std::size_t offset, const std::string& path, const Buttons& buttons) {
     switch (type.kind) {
-      case FieldKind::String: {
+      case ImFbFieldKind_String: {
         std::string text = node.bytes;
         if (ImGui::InputText(label.c_str(), &text)) {
-          push([path, text](Document& document) { return document.set_string(path, text); });
+          push([path, text](Document& document) { return document.SetString(path, text); });
         }
         buttons();
         return;
       }
-      case FieldKind::Struct:
-      case FieldKind::Table: {
+      case ImFbFieldKind_Struct:
+      case ImFbFieldKind_Table: {
         const auto tree = tree_node(label);
         buttons();
         if (!tree) return;
-        if (type.kind == FieldKind::Table) {
+        if (type.kind == ImFbFieldKind_Table) {
           draw_table(type.index, node, path);
         } else {
           draw_struct(type.index, node, offset, path);
@@ -166,14 +166,14 @@ class Painter {
 
   void draw_scalar(const std::string& label, const ValueType& type, const char* source,
                    const std::string& path) {
-    if (type.kind == FieldKind::Bool) {
+    if (type.kind == ImFbFieldKind_Bool) {
       bool value = *source != 0;
       if (ImGui::Checkbox(label.c_str(), &value)) {
-        push([path, value](Document& document) { return document.set_bool(path, value); });
+        push([path, value](Document& document) { return document.SetBool(path, value); });
       }
       return;
     }
-    if (type.kind == FieldKind::Enum) {
+    if (type.kind == ImFbFieldKind_Enum) {
       draw_enum(label, type, source, path);
       return;
     }
@@ -182,11 +182,11 @@ class Painter {
       if (!ImGui::InputScalar(label.c_str(), data_type<T>(), &value)) return;
       push([path, value](Document& document) {
         if constexpr (std::is_floating_point_v<T>) {
-          return document.set_real(path, static_cast<double>(value));
+          return document.SetReal(path, static_cast<double>(value));
         } else if constexpr (std::is_signed_v<T>) {
-          return document.set_int(path, value);
+          return document.SetInt(path, value);
         } else {
-          return document.set_uint(path, value);
+          return document.SetUInt(path, value);
         }
       });
     });
@@ -201,7 +201,7 @@ class Painter {
     for (const auto& [name, value] : model_.enums[type.index].values) {
       const bool selected = value == current;
       if (ImGui::Selectable(name.c_str(), selected) && !selected) {
-        push([path, name](Document& document) { return document.set_enum(path, name); });
+        push([path, name](Document& document) { return document.SetEnum(path, name); });
       }
       if (selected) ImGui::SetItemDefaultFocus();
     }
@@ -216,7 +216,7 @@ class Painter {
     if (!tree) return;
 
     const bool one_row_each =
-        field.element.kind != FieldKind::Struct && field.element.kind != FieldKind::Table;
+        field.element.kind != ImFbFieldKind_Struct && field.element.kind != ImFbFieldKind_Table;
     if (one_row_each && count <= static_cast<std::size_t>(std::numeric_limits<int>::max())) {
       // A long vector of plain values only draws its visible rows.
       ImGuiListClipper clipper;
@@ -231,7 +231,7 @@ class Painter {
     }
 
     if (!read_only_ && button("Add", true)) {
-      push([path, count](Document& document) { return document.vector_resize(path, count + 1); });
+      push([path, count](Document& document) { return document.VectorResize(path, count + 1); });
     }
   }
 
@@ -249,19 +249,19 @@ class Painter {
       ImGui::SameLine();
       if (button("Up", index > 0)) {
         push([vector_path, index](Document& document) {
-          return document.vector_swap(vector_path, index - 1, index);
+          return document.VectorSwap(vector_path, index - 1, index);
         });
       }
       ImGui::SameLine();
       if (button("Down", index + 1 < count)) {
         push([vector_path, index](Document& document) {
-          return document.vector_swap(vector_path, index, index + 1);
+          return document.VectorSwap(vector_path, index, index + 1);
         });
       }
       ImGui::SameLine();
       if (button("Remove", true)) {
         push([vector_path, index](Document& document) {
-          return document.vector_erase(vector_path, index);
+          return document.VectorErase(vector_path, index);
         });
       }
     });
@@ -314,23 +314,23 @@ Result<DrawResult> apply(detail::State& state, Document& document, const std::ve
   for (const Edit& edit : edits) {
     auto applied = edit(document);
     if (applied) {
-      drawn.edited = true;
+      drawn.Edited = true;
     } else if (state.unreported) {
       state.unreported = std::move(applied);
     }
   }
-  if (drawn.edited || state.unreported) return Result<DrawResult>::success(drawn);
-  Error error = state.unreported.error();
-  state.unreported = Result<void>::success();
-  return Result<DrawResult>::failure(std::move(error));
+  if (drawn.Edited || state.unreported) return Result<DrawResult>::Success(drawn);
+  Error error = state.unreported.Error();
+  state.unreported = Result<void>::Success();
+  return Result<DrawResult>::Failure(std::move(error));
 }
 
 }  // namespace
 
-Result<DrawResult> draw(Document& document) {
+Result<DrawResult> Draw(Document& document) {
   return detail::guarded<Result<DrawResult>>([&] {
     if (!ImGui::GetCurrentContext()) {
-      return Result<DrawResult>::failure({ErrorCode::NoImGuiContext, "no current ImGui context"});
+      return Result<DrawResult>::Failure({ImFbErrorCode_NoImGuiContext, "no current ImGui context"});
     }
     auto& state = detail::DocumentAccess::state(document);
     Painter painter(state.model);
@@ -339,4 +339,4 @@ Result<DrawResult> draw(Document& document) {
   });
 }
 
-}  // namespace imflatbuffers
+}  // namespace ImFlatBuffers

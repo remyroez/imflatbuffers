@@ -9,10 +9,10 @@
 
 #include "scalar.hpp"
 
-namespace imflatbuffers::detail {
+namespace ImFlatBuffers::detail {
 namespace {
 
-Error invalid(std::string detail) { return {ErrorCode::InvalidSchema, std::move(detail)}; }
+Error invalid(std::string detail) { return {ImFbErrorCode_InvalidSchema, std::move(detail)}; }
 
 bool is_deferred_type(reflection::BaseType base) {
   return base == reflection::UType || base == reflection::Union || base == reflection::Array ||
@@ -35,22 +35,22 @@ class Compiler {
 
   Result<SchemaModel> run() {
     read_enums();
-    if (auto error = read_objects()) return Result<SchemaModel>::failure(std::move(*error));
+    if (auto error = read_objects()) return Result<SchemaModel>::Failure(std::move(*error));
     heights_.assign(model_.objects.size(), 0);
     for (std::size_t i = 0; i < model_.objects.size(); ++i) {
       if (!model_.objects[i].is_struct) continue;
-      if (auto error = measure_struct(i, 1)) return Result<SchemaModel>::failure(std::move(*error));
+      if (auto error = measure_struct(i, 1)) return Result<SchemaModel>::Failure(std::move(*error));
     }
-    if (auto error = read_root()) return Result<SchemaModel>::failure(std::move(*error));
+    if (auto error = read_root()) return Result<SchemaModel>::Failure(std::move(*error));
     if (const auto* identifier = schema_.file_ident();
         identifier && identifier->size() == flatbuffers::kFileIdentifierLength) {
       model_.identifier = identifier->str();
       // FlatBufferBuilder takes the identifier as a C string.
       if (model_.identifier.find('\0') != std::string::npos) {
-        return Result<SchemaModel>::failure(invalid("file_identifier contains a null byte"));
+        return Result<SchemaModel>::Failure(invalid("file_identifier contains a null byte"));
       }
     }
-    return Result<SchemaModel>::success(std::move(model_));
+    return Result<SchemaModel>::Success(std::move(model_));
   }
 
  private:
@@ -103,16 +103,16 @@ class Compiler {
       const auto element = read_base_type(*field->type(), reflection::Type::VT_ELEMENT);
       if (!base || !element) return invalid(where + " has an invalid type");
       if (is_deferred_type(*base) || is_deferred_type(*element) || field->offset64()) {
-        return Error{ErrorCode::UnsupportedType,
+        return Error{ImFbErrorCode_UnsupportedType,
                      where + " is a union, a fixed-length array, or a 64-bit offset"};
       }
       const int index = field->type()->index();
       if (!resolve_type(*base, index, info.type)) {
         return invalid(where + " has an invalid type");
       }
-      if (info.type.kind == FieldKind::Vector &&
+      if (info.type.kind == ImFbFieldKind_Vector &&
           (!resolve_type(*element, index, info.element) ||
-           info.element.kind == FieldKind::Vector)) {
+           info.element.kind == ImFbFieldKind_Vector)) {
         return invalid(where + " has an invalid element type");
       }
       if (object.is_struct) {
@@ -124,7 +124,7 @@ class Compiler {
       } else if (info.offset > max_field_offset) {
         return invalid(where + " lies past the largest possible vtable");
       }
-      if (info.type.is_inline() && info.type.kind != FieldKind::Struct) {
+      if (info.type.is_inline() && info.type.kind != ImFbFieldKind_Struct) {
         info.optional_scalar = field->optional();
         info.default_bytes = default_bytes(*field, info.type);
       }
@@ -150,36 +150,36 @@ class Compiler {
       if (index < 0 || static_cast<std::size_t>(index) >= model_.objects.size()) return false;
       type.index = static_cast<std::size_t>(index);
       const ObjectInfo& object = model_.objects[type.index];
-      type.kind = object.is_struct ? FieldKind::Struct : FieldKind::Table;
+      type.kind = object.is_struct ? ImFbFieldKind_Struct : ImFbFieldKind_Table;
       type.size = object.is_struct ? object.size : sizeof(flatbuffers::uoffset_t);
       type.align = object.is_struct ? object.align : sizeof(flatbuffers::uoffset_t);
       return true;
     }
     switch (base) {
       case reflection::Bool:
-        type.kind = FieldKind::Bool;
+        type.kind = ImFbFieldKind_Bool;
         break;
       case reflection::Byte:
       case reflection::Short:
       case reflection::Int:
       case reflection::Long:
-        type.kind = FieldKind::Int;
+        type.kind = ImFbFieldKind_Int;
         break;
       case reflection::UByte:
       case reflection::UShort:
       case reflection::UInt:
       case reflection::ULong:
-        type.kind = FieldKind::UInt;
+        type.kind = ImFbFieldKind_UInt;
         break;
       case reflection::Float:
       case reflection::Double:
-        type.kind = FieldKind::Float;
+        type.kind = ImFbFieldKind_Float;
         break;
       case reflection::String:
-        type.kind = FieldKind::String;
+        type.kind = ImFbFieldKind_String;
         break;
       case reflection::Vector:
-        type.kind = FieldKind::Vector;
+        type.kind = ImFbFieldKind_Vector;
         break;
       default:
         return false;
@@ -188,7 +188,7 @@ class Compiler {
     if (flatbuffers::IsInteger(base) && index >= 0) {
       if (static_cast<std::size_t>(index) >= model_.enums.size()) return false;
       type.index = static_cast<std::size_t>(index);
-      type.kind = FieldKind::Enum;
+      type.kind = ImFbFieldKind_Enum;
     }
     return true;
   }
@@ -219,7 +219,7 @@ class Compiler {
     heights_[index] = -1;
     int height = 1;
     for (const auto& field : object.fields) {
-      if (field.type.kind != FieldKind::Struct) continue;
+      if (field.type.kind != ImFbFieldKind_Struct) continue;
       if (auto error = measure_struct(field.type.index, level + 1)) return error;
       height = std::max(height, heights_[field.type.index] + 1);
     }
@@ -229,7 +229,7 @@ class Compiler {
   }
 
   static Error too_deep(const ObjectInfo& object) {
-    return {ErrorCode::DepthExceeded, "struct " + object.name + " nests too deeply"};
+    return {ImFbErrorCode_DepthExceeded, "struct " + object.name + " nests too deeply"};
   }
 
   std::optional<Error> read_root() {
@@ -242,7 +242,7 @@ class Compiler {
       if (model_.objects[i].name != name) continue;
       if (model_.objects[i].is_struct) return invalid("the root type is a struct");
       model_.root.base = reflection::Obj;
-      model_.root.kind = FieldKind::Table;
+      model_.root.kind = ImFbFieldKind_Table;
       model_.root.index = i;
       model_.root.size = model_.root.align = sizeof(flatbuffers::uoffset_t);
       return std::nullopt;
@@ -269,8 +269,8 @@ Result<SchemaModel> compile_schema(const reflection::Schema& schema) {
 }
 
 std::string format_scalar(const SchemaModel& model, const ValueType& type, const char* source) {
-  if (type.kind == FieldKind::Bool) return *source != 0 ? "true" : "false";
-  if (type.kind == FieldKind::Enum) {
+  if (type.kind == ImFbFieldKind_Bool) return *source != 0 ? "true" : "false";
+  if (type.kind == ImFbFieldKind_Enum) {
     const std::int64_t value = load_integer(type, source);
     for (const auto& [name, candidate] : model.enums[type.index].values) {
       if (candidate == value) return name;
@@ -280,4 +280,4 @@ std::string format_scalar(const SchemaModel& model, const ValueType& type, const
                       [&]<typename T>() { return to_text(load_scalar<T>(source)); });
 }
 
-}  // namespace imflatbuffers::detail
+}  // namespace ImFlatBuffers::detail

@@ -14,33 +14,33 @@
 namespace sample {
 namespace {
 
-using imflatbuffers::Document;
-using imflatbuffers::Error;
-using imflatbuffers::ErrorCode;
-using imflatbuffers::Result;
+using ImFlatBuffers::Document;
+using ImFlatBuffers::Error;
+using ImFlatBuffers::ImFbErrorCode;
+using ImFlatBuffers::Result;
 
-const char* code_name(ErrorCode code) {
+const char* code_name(ImFbErrorCode code) {
   switch (code) {
-    case ErrorCode::Ok: return "Ok";
-    case ErrorCode::EmptyInput: return "EmptyInput";
-    case ErrorCode::InvalidSchema: return "InvalidSchema";
-    case ErrorCode::InvalidBuffer: return "InvalidBuffer";
-    case ErrorCode::IdentifierMismatch: return "IdentifierMismatch";
-    case ErrorCode::UnsupportedType: return "UnsupportedType";
-    case ErrorCode::UnknownPath: return "UnknownPath";
-    case ErrorCode::TypeMismatch: return "TypeMismatch";
-    case ErrorCode::OutOfRange: return "OutOfRange";
-    case ErrorCode::RequiredField: return "RequiredField";
-    case ErrorCode::ReadOnly: return "ReadOnly";
-    case ErrorCode::DepthExceeded: return "DepthExceeded";
-    case ErrorCode::NoImGuiContext: return "NoImGuiContext";
-    case ErrorCode::Internal: return "Internal";
+    case ImFlatBuffers::ImFbErrorCode_Ok: return "Ok";
+    case ImFlatBuffers::ImFbErrorCode_EmptyInput: return "EmptyInput";
+    case ImFlatBuffers::ImFbErrorCode_InvalidSchema: return "InvalidSchema";
+    case ImFlatBuffers::ImFbErrorCode_InvalidBuffer: return "InvalidBuffer";
+    case ImFlatBuffers::ImFbErrorCode_IdentifierMismatch: return "IdentifierMismatch";
+    case ImFlatBuffers::ImFbErrorCode_UnsupportedType: return "UnsupportedType";
+    case ImFlatBuffers::ImFbErrorCode_UnknownPath: return "UnknownPath";
+    case ImFlatBuffers::ImFbErrorCode_TypeMismatch: return "TypeMismatch";
+    case ImFlatBuffers::ImFbErrorCode_OutOfRange: return "OutOfRange";
+    case ImFlatBuffers::ImFbErrorCode_RequiredField: return "RequiredField";
+    case ImFlatBuffers::ImFbErrorCode_ReadOnly: return "ReadOnly";
+    case ImFlatBuffers::ImFbErrorCode_DepthExceeded: return "DepthExceeded";
+    case ImFlatBuffers::ImFbErrorCode_NoImGuiContext: return "NoImGuiContext";
+    case ImFlatBuffers::ImFbErrorCode_Internal: return "Internal";
   }
   return "Unknown";
 }
 
 std::string describe(const char* action, const Error& error) {
-  return std::string(action) + ": " + code_name(error.code) + ": " + error.detail;
+  return std::string(action) + ": " + code_name(error.Code) + ": " + error.Detail;
 }
 
 std::optional<std::vector<std::uint8_t>> read_file(const std::string& path) {
@@ -61,34 +61,34 @@ void error_line(const std::string& text) {
 }  // namespace
 
 Result<void> App::create_demo_document() {
-  auto created = Document::create_empty(demo_bfbs, {});
-  if (!created) return Result<void>::failure(created.error());
-  Document& document = created.value();
+  auto created = Document::CreateEmpty(demo_bfbs, {});
+  if (!created) return Result<void>::Failure(created.Error());
+  Document& document = created.Value();
 
   // A braced list is evaluated left to right, so parents come before children.
   // items[0].score and items[0].children stay absent.
   for (const Result<void>& step : {
-           document.set_string("title", "Demo"),
-           document.set_uint("revision", 1),
-           document.vector_resize("items", 1),
-           document.set_uint("items[0].id", 1),
-           document.set_string("items[0].name", "Item"),
-           document.set_enum("items[0].kind", "Tool"),
-           document.set_bool("items[0].enabled", true),
-           document.set_int("items[0].quantity", 1),
-           document.set_real("items[0].position.x", 0.0),
-           document.set_real("items[0].position.y", 0.0),
-           document.vector_resize("items[0].tags", 1),
-           document.set_string("items[0].tags[0]", "demo"),
+           document.SetString("title", "Demo"),
+           document.SetUInt("revision", 1),
+           document.VectorResize("items", 1),
+           document.SetUInt("items[0].id", 1),
+           document.SetString("items[0].name", "Item"),
+           document.SetEnum("items[0].kind", "Tool"),
+           document.SetBool("items[0].enabled", true),
+           document.SetInt("items[0].quantity", 1),
+           document.SetReal("items[0].position.x", 0.0),
+           document.SetReal("items[0].position.y", 0.0),
+           document.VectorResize("items[0].tags", 1),
+           document.SetString("items[0].tags[0]", "demo"),
        }) {
-    if (!step) return Result<void>::failure(step.error());
+    if (!step) return Result<void>::Failure(step.Error());
   }
 
-  if (auto built = document.rebuild_and_commit(); !built) {
-    return Result<void>::failure(built.error());
+  if (auto built = document.RebuildAndCommit(); !built) {
+    return Result<void>::Failure(built.Error());
   }
-  document_.emplace(std::move(created).value());
-  return Result<void>::success();
+  document_.emplace(std::move(created).Value());
+  return Result<void>::Success();
 }
 
 void App::update() {
@@ -105,13 +105,13 @@ void App::update() {
   ImGui::Separator();
   ImGui::BeginChild("fields", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None,
                     ImGuiWindowFlags_HorizontalScrollbar);
-  if (const auto drawn = imflatbuffers::draw(*document_); !drawn) {
-    error_ = describe("Edit", drawn.error());
+  if (const auto drawn = ImFlatBuffers::Draw(*document_); !drawn) {
+    error_ = describe("Edit", drawn.Error());
   }
   ImGui::EndChild();
   ImGui::End();
 
-  if (document_->dirty()) rebuild();
+  if (document_->IsDirty()) rebuild();
 }
 
 void App::present_pending_dialog(SDL_Window* window) {
@@ -138,15 +138,15 @@ void App::draw_toolbar() {
   ImGui::SameLine();
   // Edits are committed at the end of their frame, so there is something to
   // revert only while a rebuild is failing.
-  ImGui::BeginDisabled(!document_->dirty());
+  ImGui::BeginDisabled(!document_->IsDirty());
   if (ImGui::Button("Revert")) revert();
   ImGui::EndDisabled();
 }
 
 void App::draw_status() {
-  ImGui::Text("dirty: %s | %zu bytes | size prefix: %s", document_->dirty() ? "yes" : "no",
-              document_->baseline_bytes().size(),
-              document_->options().size_prefixed ? "yes" : "no");
+  ImGui::Text("dirty: %s | %zu bytes | size prefix: %s", document_->IsDirty() ? "yes" : "no",
+              document_->BaselineBytes().size(),
+              document_->Options().SizePrefixed ? "yes" : "no");
   if (!message_.empty()) ImGui::TextWrapped("%s", message_.c_str());
   if (!rebuild_error_.empty()) error_line(rebuild_error_);
   if (!error_.empty()) {
@@ -156,16 +156,16 @@ void App::draw_status() {
 }
 
 void App::rebuild() {
-  if (const auto built = document_->rebuild_and_commit(); !built) {
-    rebuild_error_ = describe("Rebuild", built.error());
+  if (const auto built = document_->RebuildAndCommit(); !built) {
+    rebuild_error_ = describe("Rebuild", built.Error());
   } else {
     rebuild_error_.clear();
   }
 }
 
 void App::revert() {
-  document_->revert();
-  if (!document_->dirty()) rebuild_error_.clear();
+  document_->Revert();
+  if (!document_->IsDirty()) rebuild_error_.clear();
 }
 
 void App::handle(const DialogResult& result) {
@@ -191,7 +191,7 @@ void App::open_schema(const std::string& path) {
     error_ = std::string("Open schema: ") + SDL_GetError();
     return;
   }
-  replace_document(Document::create_empty(*schema, load_options()), path);
+  replace_document(Document::CreateEmpty(*schema, load_options()), path);
 }
 
 void App::open_data(const std::string& path) {
@@ -200,34 +200,34 @@ void App::open_data(const std::string& path) {
     error_ = std::string("Open data: ") + SDL_GetError();
     return;
   }
-  replace_document(Document::load(document_->schema_bytes(), *data, load_options()), path);
+  replace_document(Document::Load(document_->SchemaBytes(), *data, load_options()), path);
 }
 
 void App::replace_document(Result<Document> opened, const std::string& path) {
   if (!opened) {
-    error_ = describe("Open", opened.error());
+    error_ = describe("Open", opened.Error());
     return;
   }
-  document_.emplace(std::move(opened).value());
+  document_.emplace(std::move(opened).Value());
   rebuild_error_.clear();
   message_ = "Opened " + path;
 }
 
 void App::save(DialogKind kind, const std::string& path) {
-  if (document_->dirty()) {
+  if (document_->IsDirty()) {
     rebuild();
-    if (document_->dirty()) return;  // rebuild_error_ says why.
+    if (document_->IsDirty()) return;  // rebuild_error_ says why.
   }
 
-  std::span<const std::uint8_t> bytes = document_->schema_bytes();
+  std::span<const std::uint8_t> bytes = document_->SchemaBytes();
   if (kind == DialogKind::SaveData) {
-    // The baseline of a document from create_empty can lack required fields,
+    // The baseline of a document from CreateEmpty can lack required fields,
     // which load() would reject.
-    if (const auto check = document_->rebuild(); !check) {
-      error_ = describe("Save data", check.error());
+    if (const auto check = document_->Rebuild(); !check) {
+      error_ = describe("Save data", check.Error());
       return;
     }
-    bytes = document_->baseline_bytes();
+    bytes = document_->BaselineBytes();
   }
 
   if (!SDL_SaveFile(path.c_str(), bytes.data(), bytes.size())) {
@@ -237,9 +237,9 @@ void App::save(DialogKind kind, const std::string& path) {
   message_ = "Saved " + path;
 }
 
-imflatbuffers::LoadOptions App::load_options() const {
-  imflatbuffers::LoadOptions options;
-  options.size_prefixed = size_prefixed_;
+ImFlatBuffers::LoadOptions App::load_options() const {
+  ImFlatBuffers::LoadOptions options;
+  options.SizePrefixed = size_prefixed_;
   return options;
 }
 

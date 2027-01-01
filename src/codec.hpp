@@ -7,7 +7,7 @@
 
 #include "schema_model.hpp"
 
-namespace imflatbuffers::detail {
+namespace ImFlatBuffers::detail {
 
 // Editable copy of one value.
 //   scalar, enum, struct             -> bytes: the inline representation
@@ -47,4 +47,4 @@ std::string find_missing_required(const SchemaModel& model, const Node& root);
 Result<std::vector<std::uint8_t>> encode_buffer(const SchemaModel& model, const Node& root,
                                                 bool size_prefixed);
 
-}  // namespace imflatbuffers::detail
+}  // namespace ImFlatBuffers::detail

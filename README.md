@@ -11,24 +11,21 @@
 **ImFlatBuffers** is a C++20 library that builds a Dear ImGui editor UI at runtime from a FlatBuffers binary schema (`.bfbs`) and a data buffer, then writes edits back by constructing a new FlatBuffer.
 
 * **Runtime schema-driven:** Accepts arbitrary `.bfbs` schemas and data buffers at runtime without recompiling the library or requiring `flatc`-generated C++ object API headers for unknown schemas.
-* **Windowing-independent core:** The library (`include/imflatbuffers/` and `src/`) targets standard C++20 (`CMAKE_CXX_EXTENSIONS OFF`) and does not include or depend on SDL. Window management, the event loop, and OS file dialogs live strictly in `samples/sdl3/`.
+* **Windowing-independent core:** The library (`include/imflatbuffers.h` and `src/`) targets standard C++20 (`CMAKE_CXX_EXTENSIONS OFF`) and does not include or depend on SDL. Window management, the event loop, and OS file dialogs live strictly in `samples/sdl3/`.
 
 ## Public API
 
-All public symbols live in `namespace imflatbuffers` across five headers:
+All public symbols live in `namespace ImFlatBuffers` in the single ImGui-style header [`include/imflatbuffers.h`](./include/imflatbuffers.h):
 
-| Header | Purpose |
-| :--- | :--- |
-| [`include/imflatbuffers/version.hpp`](./include/imflatbuffers/version.hpp) | `version_major`, `version_minor`, `version_patch`, `version_string()` (`"0.1.0"`) |
-| [`include/imflatbuffers/error.hpp`](./include/imflatbuffers/error.hpp) | `ErrorCode`, `Error`, `Result<T>`, and `Result<void>` (non-throwing error reporting) |
-| [`include/imflatbuffers/document.hpp`](./include/imflatbuffers/document.hpp) | `Document`, `LoadOptions`, `Buffer`, `Presence`, `FieldKind`, `FieldView`, `DrawResult` |
-| [`include/imflatbuffers/editor.hpp`](./include/imflatbuffers/editor.hpp) | `draw(Document&)` (the only public header that includes `<imgui.h>`) |
-| [`include/imflatbuffers/imflatbuffers.hpp`](./include/imflatbuffers/imflatbuffers.hpp) | Convenience umbrella header including the four headers above |
+* Version: `VersionMajor`, `VersionMinor`, `VersionPatch`, `VersionString()` (`"0.1.0"`)
+* Errors: `ImFbErrorCode` (`ImFbErrorCode_Ok`, ...), `Error` (`Code`, `Detail`), `Result<T>` / `Result<void>` (`Success`, `Failure`, `Value`, `Error`)
+* Types: `Document`, `LoadOptions` (`SizePrefixed`, `CheckIdentifier`), `Buffer` (`Bytes`, `SizePrefixed`), `ImFbPresence` (`ImFbPresence_Absent`, `ImFbPresence_Present`), `ImFbFieldKind` (`ImFbFieldKind_Bool`, ...), `FieldView`, `DrawResult`
+* UI entry point: `Draw(Document&)`
 
-* `document.hpp` hides its implementation behind a PIMPL and includes **neither** FlatBuffers, Dear ImGui, nor SDL headers.
-* Public API functions do not throw; errors are returned via `Result<T>` / `ErrorCode` and failed calls leave the `Document` unchanged.
-* `Document` exposes `load()` / `create_empty()`, path-based inspection and editing (using `.` and decimal `[n]`, e.g. `items[0].position.x`, with `""` for root `fields()`), `presence()` / `set_present()` / `clear()`, `dirty()` / `revert()`, and `rebuild()` / `rebuild_and_commit()`.
-* `draw(Document&)` renders only the field tree inside an ImGui window owned by the caller (it never calls `NewFrame`, `Render`, `Begin`, or `End`) and returns `ErrorCode::NoImGuiContext` if no ImGui context is current.
+* `include/imflatbuffers.h` hides `Document` behind a PIMPL and includes **neither** FlatBuffers, Dear ImGui, nor SDL headers.
+* Public API functions do not throw; errors are returned via `Result<T>` / `ImFbErrorCode` and failed calls leave the `Document` unchanged.
+* `Document` exposes `Load()` / `CreateEmpty()`, path-based inspection and editing (using `.` and decimal `[n]`, e.g. `items[0].position.x`, with `""` for root `Fields()`), `Presence()` / `SetPresent()` / `Clear()`, `IsDirty()` / `Revert()`, and `Rebuild()` / `RebuildAndCommit()`.
+* `Draw(Document&)` renders only the field tree inside an ImGui window owned by the caller (it never calls `NewFrame`, `Render`, `Begin`, or `End`) and returns `ImFbErrorCode_NoImGuiContext` if no ImGui context is current.
 
 ## Editing Model and Type Scope
 
@@ -36,8 +33,8 @@ All public symbols live in `namespace imflatbuffers` across five headers:
 
 Edits are kept in memory and written out by constructing a **new buffer** with a fresh `flatbuffers::FlatBufferBuilder` (`ForceDefaults(true)`). ImFlatBuffers never grows strings or vectors in place inside an existing buffer.
 
-* **Absent vs. present defaults:** Absent fields are omitted during rebuild, while present fields (including scalars set to their schema default, empty strings, 0-length vectors, and empty tables) are written and remain distinguishable via `presence()` after round-tripping.
-* **`deprecated` fields:** Displayed as read-only in the UI (`BeginDisabled` / `EndDisabled`) and rejected with `ErrorCode::ReadOnly` on any mutation API call. On rebuild, **`present` `deprecated` values are copied through unchanged, while `absent` `deprecated` fields are omitted**.
+* **Absent vs. present defaults:** Absent fields are omitted during rebuild, while present fields (including scalars set to their schema default, empty strings, 0-length vectors, and empty tables) are written and remain distinguishable via `Presence()` after round-tripping.
+* **`deprecated` fields:** Displayed as read-only in the UI (`BeginDisabled` / `EndDisabled`) and rejected with `ImFbErrorCode_ReadOnly` on any mutation API call. On rebuild, **`present` `deprecated` values are copied through unchanged, while `absent` `deprecated` fields are omitted**.
 
 ### Supported Types and Deferred Features
 
@@ -49,10 +46,10 @@ Edits are kept in memory and written out by constructing a **new buffer** with a
   * `string`
   * `struct` and `table` (including nested tables up to depth 64)
   * `vector` of the supported types above
-  * Default values, `(required)` field checks, 4-byte `file_identifier`, and optional 32-bit size prefix (`LoadOptions::size_prefixed`, explicit rather than auto-detected)
+  * Default values, `(required)` field checks, 4-byte `file_identifier`, and optional 32-bit size prefix (`LoadOptions::SizePrefixed`, explicit rather than auto-detected)
   * `deprecated` fields (read-only; present values preserved unchanged on rebuild, absent values omitted)
 * **Deferred / Rejected (out of scope for M1–M3):**
-  * `union`, vectors of `union`, and fixed-length `array` (as well as 64-bit offsets / `Vector64`) — rejected during `load` / `create_empty` with `ErrorCode::UnsupportedType`
+  * `union`, vectors of `union`, and fixed-length `array` (as well as 64-bit offsets / `Vector64`) — rejected during `Load` / `CreateEmpty` with `ImFbErrorCode_UnsupportedType`
   * FlexBuffers
   * Dear ImGui docking (`IMGUI_ENABLE_DOCKING` is not defined) and multi-viewport
 

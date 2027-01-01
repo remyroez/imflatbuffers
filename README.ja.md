@@ -11,24 +11,21 @@
 **ImFlatBuffers** は、FlatBuffers のバイナリスキーマ（`.bfbs`）とデータバッファから実行時に Dear ImGui の編集 UI を組み立て、編集結果を新しい FlatBuffer として書き戻す C++20 ライブラリです。
 
 * **実行時スキーマ駆動:** 任意の `.bfbs` とデータバッファを実行時に受け取ります。未知のスキーマを開くために、`flatc` が生成する C++ オブジェクト API やライブラリの再コンパイルを前提としません。
-* **ウィンドウ系に依存しないコア:** ライブラリ本体（`include/imflatbuffers/` と `src/`）は標準 C++20（`CMAKE_CXX_EXTENSIONS OFF`）とし、SDL を include せず依存しません。ウィンドウ管理、イベントループ、OS ファイルダイアログは `samples/sdl3/` に分離しています。
+* **ウィンドウ系に依存しないコア:** ライブラリ本体（`include/imflatbuffers.h` と `src/`）は標準 C++20（`CMAKE_CXX_EXTENSIONS OFF`）とし、SDL を include せず依存しません。ウィンドウ管理、イベントループ、OS ファイルダイアログは `samples/sdl3/` に分離しています。
 
 ## 公開 API
 
-すべての公開シンボルは名前空間 `imflatbuffers` の 5 つのヘッダに収めています。
+すべての公開シンボルは名前空間 `ImFlatBuffers` の単一ヘッダ [`include/imflatbuffers.h`](./include/imflatbuffers.h)（ImGui 準拠の命名規則）に収めています。
 
-| ヘッダ | 役割 |
-| :--- | :--- |
-| [`include/imflatbuffers/version.hpp`](./include/imflatbuffers/version.hpp) | `version_major`、`version_minor`、`version_patch`、`version_string()`（`"0.1.0"`） |
-| [`include/imflatbuffers/error.hpp`](./include/imflatbuffers/error.hpp) | `ErrorCode`、`Error`、`Result<T>`、`Result<void>`（例外を送出しないエラー返却） |
-| [`include/imflatbuffers/document.hpp`](./include/imflatbuffers/document.hpp) | `Document`、`LoadOptions`、`Buffer`、`Presence`、`FieldKind`、`FieldView`、`DrawResult` |
-| [`include/imflatbuffers/editor.hpp`](./include/imflatbuffers/editor.hpp) | `draw(Document&)`（`<imgui.h>` を include する唯一の公開ヘッダ） |
-| [`include/imflatbuffers/imflatbuffers.hpp`](./include/imflatbuffers/imflatbuffers.hpp) | 上記 4 ヘッダをまとめて読み込むアンブレラヘッダ |
+* バージョン: `VersionMajor`、`VersionMinor`、`VersionPatch`、`VersionString()`（`"0.1.0"`）
+* エラー: `ImFbErrorCode`（`ImFbErrorCode_Ok` 等）、`Error`（`Code`、`Detail`）、`Result<T>` / `Result<void>`（`Success`、`Failure`、`Value`、`Error`）
+* 型: `Document`、`LoadOptions`（`SizePrefixed`、`CheckIdentifier`）、`Buffer`（`Bytes`、`SizePrefixed`）、`ImFbPresence`（`ImFbPresence_Absent`、`ImFbPresence_Present`）、`ImFbFieldKind`（`ImFbFieldKind_Bool` 等）、`FieldView`、`DrawResult`
+* UI エントリ: `Draw(Document&)`
 
-* `document.hpp` は PIMPL で内部実装を隠蔽しており、FlatBuffers・Dear ImGui・SDL のヘッダを一切 include しません。
-* 公開 API は例外を外へ出さず、`Result<T>` と `ErrorCode` でエラーを返します。失敗した呼び出しは `Document` の状態を変更しません。
-* `Document` は `load()` / `create_empty()`、`.` と 10 進 `[n]` によるパス指定の読み書き（例: `items[0].position.x`、ルート一覧は `fields("")`）、`presence()` / `set_present()` / `clear()`、`dirty()` / `revert()`、`rebuild()` / `rebuild_and_commit()` を提供します。
-* `draw(Document&)` は呼び出し側が開いた ImGui ウィンドウ内にフィールドツリーだけを描画します（`NewFrame`、`Render`、`Begin` / `End` は呼びません）。有効な ImGui コンテキストが無い場合は `ErrorCode::NoImGuiContext` を返します。
+* `include/imflatbuffers.h` は PIMPL で内部実装を隠蔽しており、FlatBuffers・Dear ImGui・SDL のヘッダを一切 include しません。
+* 公開 API は例外を外へ出さず、`Result<T>` と `ImFbErrorCode` でエラーを返します。失敗した呼び出しは `Document` の状態を変更しません。
+* `Document` は `Load()` / `CreateEmpty()`、`.` と 10 進 `[n]` によるパス指定の読み書き（例: `items[0].position.x`、ルート一覧は `Fields("")`）、`Presence()` / `SetPresent()` / `Clear()`、`IsDirty()` / `Revert()`、`Rebuild()` / `RebuildAndCommit()` を提供します。
+* `Draw(Document&)` は呼び出し側が開いた ImGui ウィンドウ内にフィールドツリーだけを描画します（`NewFrame`、`Render`、`Begin` / `End` は呼びません）。有効な ImGui コンテキストが無い場合は `ImFbErrorCode_NoImGuiContext` を返します。
 
 ## 編集モデルと型範囲
 
@@ -36,8 +33,8 @@
 
 編集はメモリ上のツリーに保持し、書き戻し時は毎回新しい `flatbuffers::FlatBufferBuilder`（`ForceDefaults(true)`）で**新しいバッファを構築**します。既存バッファ内で文字列や `vector` をその場で延長しません。
 
-* **absent とデフォルト値の区別:** 再構築時は `absent` なフィールドを書かず、`present` なフィールド（スキーマ既定値と同じスカラー、空文字列、長さ 0 の `vector`、空 `table` を含む）だけを書きます。そのため往復後も `presence()` で区別できます。
-* **`deprecated` フィールド:** UI では `BeginDisabled` / `EndDisabled` で読み取り専用表示とし、変更 API は `ErrorCode::ReadOnly` を返します。再構築時は **`present` な `deprecated` 値を変えずにそのまま写し、`absent` な `deprecated` フィールドは書きません**。
+* **absent とデフォルト値の区別:** 再構築時は `absent` なフィールドを書かず、`present` なフィールド（スキーマ既定値と同じスカラー、空文字列、長さ 0 の `vector`、空 `table` を含む）だけを書きます。そのため往復後も `Presence()` で区別できます。
+* **`deprecated` フィールド:** UI では `BeginDisabled` / `EndDisabled` で読み取り専用表示とし、変更 API は `ImFbErrorCode_ReadOnly` を返します。再構築時は **`present` な `deprecated` 値を変えずにそのまま写し、`absent` な `deprecated` フィールドは書きません**。
 
 ### 扱う型と後回し項目
 
@@ -49,10 +46,10 @@
   * `string`
   * `struct`、`table`（入れ子深度 64 まで）
   * 上記型の `vector`
-  * デフォルト値、`(required)` フィールド検査、4 バイト `file_identifier`、32 ビットサイズ接頭辞の有無（`LoadOptions::size_prefixed` で明示指定、自動判定なし）
+  * デフォルト値、`(required)` フィールド検査、4 バイト `file_identifier`、32 ビットサイズ接頭辞の有無（`LoadOptions::SizePrefixed` で明示指定、自動判定なし）
   * `deprecated` フィールド（読み取り専用。再構築時に `present` な値はそのまま写し、`absent` は書かない）
 * **後回し・未対応（M1〜M3 対象外）:**
-  * `union`、`union` の `vector`、固定長 `array`（および 64 ビットオフセット / `Vector64`）— `load` / `create_empty` 時に `ErrorCode::UnsupportedType` で拒否
+  * `union`、`union` の `vector`、固定長 `array`（および 64 ビットオフセット / `Vector64`）— `Load` / `CreateEmpty` 時に `ImFbErrorCode_UnsupportedType` で拒否
   * FlexBuffers
   * Dear ImGui のドッキング（`IMGUI_ENABLE_DOCKING` 未定義）およびマルチビューポート
 

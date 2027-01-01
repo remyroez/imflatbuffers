@@ -7,7 +7,7 @@
 
 #include "scalar.hpp"
 
-namespace imflatbuffers::detail {
+namespace ImFlatBuffers::detail {
 namespace {
 
 using flatbuffers::Offset;
@@ -72,11 +72,11 @@ class TableWalker {
       if (field_offset == 0) continue;
       const std::size_t field_position = table_position + field_offset;
       Walk result = Walk::Ok;
-      if (field.type.kind == FieldKind::Table) {
+      if (field.type.kind == ImFbFieldKind_Table) {
         result = enter(field_position, field.type.index, depth + 1);
-      } else if (field.type.kind == FieldKind::String) {
+      } else if (field.type.kind == ImFbFieldKind_String) {
         result = check_string(field_position);
-      } else if (field.type.kind == FieldKind::Vector) {
+      } else if (field.type.kind == ImFbFieldKind_Vector) {
         result = enter_vector(field_position, field.element, depth + 1);
       }
       if (result != Walk::Ok) return result;
@@ -101,7 +101,7 @@ class TableWalker {
     const std::size_t count = flatbuffers::ReadScalar<uoffset_t>(at<void>(vector_position));
     for (std::size_t i = 0; i < count; ++i) {
       const std::size_t item = vector_position + (i + 1) * sizeof(uoffset_t);
-      const Walk result = element.kind == FieldKind::String ? check_string(item)
+      const Walk result = element.kind == ImFbFieldKind_String ? check_string(item)
                                                             : enter(item, element.index, depth);
       if (result != Walk::Ok) return result;
     }
@@ -131,16 +131,16 @@ Node decode_field(const SchemaModel& model, const FieldInfo& field, const Table&
   if (!table.CheckField(field.offset)) return node;
   node.present = true;
   switch (field.type.kind) {
-    case FieldKind::String:
+    case ImFbFieldKind_String:
       return decode_string(*table.GetPointer<const String*>(field.offset));
-    case FieldKind::Table:
+    case ImFbFieldKind_Table:
       return decode_table(model, field.type.index, *table.GetPointer<const Table*>(field.offset));
-    case FieldKind::Vector:
-      if (field.element.kind == FieldKind::String) {
+    case ImFbFieldKind_Vector:
+      if (field.element.kind == ImFbFieldKind_String) {
         const auto& source = *table.GetPointer<const StringVector*>(field.offset);
         node.children.reserve(source.size());
         for (const auto* element : source) node.children.push_back(decode_string(*element));
-      } else if (field.element.kind == FieldKind::Table) {
+      } else if (field.element.kind == ImFbFieldKind_Table) {
         const auto& source = *table.GetPointer<const TableVector*>(field.offset);
         node.children.reserve(source.size());
         for (const auto* element : source) {
@@ -198,13 +198,13 @@ class LimitCheck {
       if (!child.present) continue;
       inline_size += fields[i].type.size;
       switch (fields[i].type.kind) {
-        case FieldKind::String:
+        case ImFbFieldKind_String:
           add_string(child);
           break;
-        case FieldKind::Table:
+        case ImFbFieldKind_Table:
           add_table(fields[i].type.index, child);
           break;
-        case FieldKind::Vector:
+        case ImFbFieldKind_Vector:
           add_vector(fields[i].element, child);
           break;
         default:
@@ -222,7 +222,7 @@ class LimitCheck {
         FLATBUFFERS_MAX_ALIGNMENT + 8);
     for (const auto& child : node.children) {
       if (!fits_) return;
-      if (element.kind == FieldKind::String) {
+      if (element.kind == ImFbFieldKind_String) {
         add_string(child);
       } else {
         add_table(element.index, child);
@@ -264,13 +264,13 @@ class Encoder {
     for (std::size_t i = 0; i < fields.size(); ++i) {
       if (!node.children[i].present) continue;
       switch (fields[i].type.kind) {
-        case FieldKind::String:
+        case ImFbFieldKind_String:
           offsets[i] = add_string(node.children[i]).o;
           break;
-        case FieldKind::Table:
+        case ImFbFieldKind_Table:
           offsets[i] = add_table(fields[i].type.index, node.children[i]);
           break;
-        case FieldKind::Vector:
+        case ImFbFieldKind_Vector:
           offsets[i] = add_vector(fields[i].element, node.children[i]);
           break;
         default:
@@ -295,7 +295,7 @@ class Encoder {
   void add_field(const FieldInfo& field, const Node& node, uoffset_t offset) {
     if (!field.type.is_inline()) {
       builder_.AddOffset(field.offset, Offset<void>(offset));
-    } else if (field.type.kind == FieldKind::Struct) {
+    } else if (field.type.kind == ImFbFieldKind_Struct) {
       builder_.Align(field.type.align);
       push_bytes(node.bytes);
       builder_.AddStructOffset(field.offset, builder_.GetSize());
@@ -321,7 +321,7 @@ class Encoder {
     std::vector<Offset<void>> offsets;
     offsets.reserve(node.children.size());
     for (const auto& child : node.children) {
-      offsets.emplace_back(element.kind == FieldKind::String ? add_string(child).o
+      offsets.emplace_back(element.kind == ImFbFieldKind_String ? add_string(child).o
                                                              : add_table(element.index, child));
     }
     return builder_.CreateVector(offsets).o;
@@ -347,15 +347,15 @@ bool missing_required(const SchemaModel& model, std::size_t object, const Node& 
     const FieldInfo& field = fields[i];
     const Node& child = node.children[i];
     if (!child.present && (!field.required || field.deprecated)) continue;
-    const bool holds_tables = field.type.kind == FieldKind::Table ||
-                              (field.type.kind == FieldKind::Vector &&
-                               field.element.kind == FieldKind::Table);
+    const bool holds_tables = field.type.kind == ImFbFieldKind_Table ||
+                              (field.type.kind == ImFbFieldKind_Vector &&
+                               field.element.kind == ImFbFieldKind_Table);
     if (child.present && !holds_tables) continue;
 
     if (length > 0) path += '.';
     path += field.name;
     if (!child.present) return true;
-    if (field.type.kind == FieldKind::Table) {
+    if (field.type.kind == ImFbFieldKind_Table) {
       if (missing_required(model, field.type.index, child, path)) return true;
     } else {
       const std::size_t base = path.size();
@@ -375,7 +375,7 @@ bool missing_required(const SchemaModel& model, std::size_t object, const Node& 
 Node make_empty(const SchemaModel& model, const ValueType& type) {
   Node node;
   node.present = true;
-  if (type.kind == FieldKind::Table) {
+  if (type.kind == ImFbFieldKind_Table) {
     node.children.resize(model.objects[type.index].fields.size());
   } else if (type.is_inline()) {
     node.bytes.assign(type.size, '\0');
@@ -395,47 +395,47 @@ std::size_t vector_count(const Node& vector, const ValueType& element) {
 
 Result<void> verify_buffer(const reflection::Schema& schema, const SchemaModel& model,
                            std::span<const std::uint8_t> data, const LoadOptions& options) {
-  const auto fail = [](ErrorCode code, std::string detail) {
-    return Result<void>::failure({code, std::move(detail)});
+  const auto fail = [](ImFbErrorCode code, std::string detail) {
+    return Result<void>::Failure({code, std::move(detail)});
   };
 
-  const std::size_t start = options.size_prefixed ? prefix_size : 0;
+  const std::size_t start = options.SizePrefixed ? prefix_size : 0;
   if (data.size() < start + FLATBUFFERS_MIN_BUFFER_SIZE) {
-    return fail(ErrorCode::InvalidBuffer, "the buffer is too short");
+    return fail(ImFbErrorCode_InvalidBuffer, "the buffer is too short");
   }
   if (data.size() >= static_cast<std::size_t>(FLATBUFFERS_MAX_BUFFER_SIZE)) {
-    return fail(ErrorCode::InvalidBuffer, "the buffer is too large");
+    return fail(ImFbErrorCode_InvalidBuffer, "the buffer is too large");
   }
   // VerifySizePrefixed skips the prefix without looking at it.
-  if (options.size_prefixed &&
+  if (options.SizePrefixed &&
       flatbuffers::ReadScalar<uoffset_t>(data.data()) != data.size() - prefix_size) {
-    return fail(ErrorCode::InvalidBuffer, "the size prefix does not match the buffer length");
+    return fail(ImFbErrorCode_InvalidBuffer, "the size prefix does not match the buffer length");
   }
 
   switch (TableWalker(model, data).run(start)) {
     case Walk::Invalid:
-      return fail(ErrorCode::InvalidBuffer, "the buffer has a broken offset or too many tables");
+      return fail(ImFbErrorCode_InvalidBuffer, "the buffer has a broken offset or too many tables");
     case Walk::TooDeep:
-      return fail(ErrorCode::DepthExceeded, "tables nest more than 64 levels deep");
+      return fail(ImFbErrorCode_DepthExceeded, "tables nest more than 64 levels deep");
     case Walk::Ok:
       break;
   }
   const auto& root = *schema.objects()->Get(static_cast<uoffset_t>(model.root.index));
   const auto verify =
-      options.size_prefixed ? &flatbuffers::VerifySizePrefixed : &flatbuffers::Verify;
+      options.SizePrefixed ? &flatbuffers::VerifySizePrefixed : &flatbuffers::Verify;
   const bool valid =
       verify(schema, root, data.data(), data.size(), static_cast<uoffset_t>(max_nesting),
              static_cast<uoffset_t>(max_tables));
-  if (!valid) return fail(ErrorCode::InvalidBuffer, "the buffer does not match the schema");
+  if (!valid) return fail(ImFbErrorCode_InvalidBuffer, "the buffer does not match the schema");
 
-  if (options.check_identifier && !model.identifier.empty() &&
+  if (options.CheckIdentifier && !model.identifier.empty() &&
       (data.size() < start + sizeof(uoffset_t) + flatbuffers::kFileIdentifierLength ||
        !flatbuffers::BufferHasIdentifier(data.data(), model.identifier.c_str(),
-                                         options.size_prefixed))) {
-    return fail(ErrorCode::IdentifierMismatch,
+                                         options.SizePrefixed))) {
+    return fail(ImFbErrorCode_IdentifierMismatch,
                 "the buffer identifier is not \"" + model.identifier + "\"");
   }
-  return Result<void>::success();
+  return Result<void>::Success();
 }
 
 Node decode_buffer(const SchemaModel& model, std::span<const std::uint8_t> data,
@@ -455,10 +455,10 @@ Result<std::vector<std::uint8_t>> encode_buffer(const SchemaModel& model, const 
                                                 bool size_prefixed) {
   using Encoded = Result<std::vector<std::uint8_t>>;
   if (!LimitCheck(model).fits(root)) {
-    return Encoded::failure(
-        {ErrorCode::OutOfRange, "the document exceeds the FlatBuffers size or table limits"});
+    return Encoded::Failure(
+        {ImFbErrorCode_OutOfRange, "the document exceeds the FlatBuffers size or table limits"});
   }
-  return Encoded::success(Encoder(model).run(root, size_prefixed));
+  return Encoded::Success(Encoder(model).run(root, size_prefixed));
 }
 
-}  // namespace imflatbuffers::detail
+}  // namespace ImFlatBuffers::detail

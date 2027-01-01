@@ -9,8 +9,9 @@
 * **M1（コアライブラリ・依存固定）:**
   * `cmake/imfb_dependencies.cmake` を追加し、`FetchContent` で FlatBuffers `v25.12.19`（Apache-2.0）、Dear ImGui `v1.93.1`（MIT、ドッキングなし、`imfb_imgui` 静的ライブラリ）、SDL `release-3.4.22`（zlib、`IMFB_BUILD_SAMPLE=ON` 時のみ）を固定取得する構成を実装した。configure 時に `flatc --version` の `25.12.19` 一致を検証し、macOS の Nix シェルにおける `/usr/bin/git` シム回避を追加した。
   * 公開ヘッダ 5 ファイル（`version.hpp`, `error.hpp`, `document.hpp`, `editor.hpp`, `imflatbuffers.hpp`）と静的ライブラリ `imflatbuffers`（`src/schema_model.cpp`, `src/codec.cpp`, `src/document.cpp`, `src/editor.cpp`、C++20、SDL 非依存）を実装した。
-  * 実行時 `.bfbs` とデータバッファの検証（`TableWalker` によるテーブル・文字列・ベクタの事前オフセット走査と深度 64 制限、`flatbuffers::Verify` / `VerifySizePrefixed`、4 バイト `file_identifier`、サイズ接頭辞検証）、パス指定の編集 API、Dear ImGui フィールドツリー描画 `draw(Document&)`、および新しい `flatbuffers::FlatBufferBuilder`（`ForceDefaults(true)`）による再構築を実装した。
-  * `absent` と `present` 既定値・空文字列・空 `vector`・空 `table` の区別、`deprecated` フィールドの読み取り専用制御（再構築時に `present` な値はそのまま写し、`absent` は書かない）、および `union` / `union` ベクタ / 固定長 `array` / 64 ビットオフセットの `ErrorCode::UnsupportedType` 拒否を実装した。
+  * 公開 API を ImGui 準拠の命名規則へ統一した（単一ヘッダ `include/imflatbuffers.h`、名前空間 `ImFlatBuffers`、`ImFbErrorCode_` / `ImFbPresence_` / `ImFbFieldKind_`、PascalCase メソッド・フィールド名）。
+  * 実行時 `.bfbs` とデータバッファの検証（`TableWalker` によるテーブル・文字列・ベクタの事前オフセット走査と深度 64 制限、`flatbuffers::Verify` / `VerifySizePrefixed`、4 バイト `file_identifier`、サイズ接頭辞検証）、パス指定の編集 API、Dear ImGui フィールドツリー描画 `Draw(Document&)`、および新しい `flatbuffers::FlatBufferBuilder`（`ForceDefaults(true)`）による再構築を実装した。
+  * `absent` と `present` 既定値・空文字列・空 `vector`・空 `table` の区別、`deprecated` フィールドの読み取り専用制御（再構築時に `present` な値はそのまま写し、`absent` は書かない）、および `union` / `union` ベクタ / 固定長 `array` / 64 ビットオフセットの `ImFbErrorCode_UnsupportedType` 拒否を実装した。
   * 監査指摘を反映し、16 ビット vtable サイズ上限超過スキーマの拒否、再構築時の 1,000,000 テーブル上限検査、全文字列・ベクタオフセットの事前検証、描画 OOM 時の ImGui スタック整合・エラー繰り越し報告とボタン ID スコープ分離、リンク時の `-fno-sanitize-recover=all`、およびサンプル内上流 ImGui バックエンドへの警告抑制（`-w`）を追加した。
 * **M2（ホストテスト）:**
   * `tests/document_tests.cpp` に外部テストフレームワーク非依存の自前 C++20 ランナー `imfb_tests`（26 ケース、監査後の回帰テスト 3 件 `vtable_offset_limit` / `table_count_limit` / `non_root_bad_offsets` を含む）と `tests/schemas/`（`coverage.fbs`, `legacy.fbs`, `current.fbs`, `union.fbs`, `union_vector.fbs`, `fixed_array.fbs`）を追加し、`IMFB_BUILD_TESTS=ON` で CTest 実行できるよう構成した。Debug（1.25 秒）および ASan+UBSan（3.10 秒、`-Werror` 付き）で全 26 ケースの通過を確認した。

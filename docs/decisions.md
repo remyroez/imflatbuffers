@@ -103,8 +103,9 @@ nix develop -c flatc --version
 
 詳細なシグネチャ、パス文法、エラー時に状態を変えないこと、検証コマンドは `docs/m1-m3-plan.md` が正である。要点だけをここに固定する。
 
-* 公開ヘッダは `version.hpp`、`error.hpp`、`document.hpp`、`editor.hpp`、`imflatbuffers.hpp` だけ。名前空間は `imflatbuffers`。内部ヘッダは `src/` に置く。
-* `document.hpp` は FlatBuffers と ImGui と SDL のヘッダを公開インターフェースに出さない。`editor.hpp` だけが `imgui.h` を含む。
+* 公開ヘッダは ImGui 準拠の単一ヘッダ `include/imflatbuffers.h`（旧 5 つの `.hpp` から統合）。名前空間は `ImFlatBuffers`。内部ヘッダは `src/` に置く。
+* 列挙型は ImGui 準拠の `enum ImFbXxx_` + `using ImFbXxx = ImFbXxx_;`（例: `ImFbErrorCode_InvalidSchema`、`ImFbPresence_Present`、`ImFbFieldKind_String`）。関数・メソッド・フィールド名は PascalCase（例: `Document::Load`、`Document::RebuildAndCommit`、`Draw`、`VersionString`）。
+* `include/imflatbuffers.h` は FlatBuffers・ImGui・SDL のヘッダを公開インターフェースに出さない（`Draw(Document&)` も ImGui 型を引数・戻り値に持たない）。
 * エラーは例外ではなく `Result<T>` と `ErrorCode`。公開 API から例外を出さない。
 * `Document::load` と `Document::create_empty` が入口。サイズ接頭辞の有無は `LoadOptions::size_prefixed` で呼び出し側が指定する。自動判定はしない。
 * 編集 API は ImGui 無しでテストから呼べる。描画は `draw(Document&)` が同じ setter を使う。

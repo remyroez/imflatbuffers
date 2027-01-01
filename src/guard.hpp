@@ -2,9 +2,9 @@
 
 #include <new>
 
-#include "imflatbuffers/error.hpp"
+#include "imflatbuffers.h"
 
-namespace imflatbuffers::detail {
+namespace ImFlatBuffers::detail {
 
 // Runs `body` and turns any exception into a failed R, so no public function
 // throws. The details are short enough for the inline storage of std::string:
@@ -14,10 +14,10 @@ R guarded(Body&& body) noexcept {
   try {
     return body();
   } catch (const std::bad_alloc&) {
-    return R::failure({ErrorCode::Internal, "out of memory"});
+    return R::Failure({ImFbErrorCode_Internal, "out of memory"});
   } catch (...) {
-    return R::failure({ErrorCode::Internal, "exception"});
+    return R::Failure({ImFbErrorCode_Internal, "exception"});
   }
 }
 
-}  // namespace imflatbuffers::detail
+}  // namespace ImFlatBuffers::detail

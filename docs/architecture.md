@@ -16,7 +16,7 @@ ImFlatBuffers は、ウィンドウや OS ファイルダイアログを持た�
 
 | パス | 役割 | 実装状況・依存境界 |
 | :--- | :--- | :--- |
-| `include/imflatbuffers/` | 公開ヘッダ 5 ファイル（名前空間 `imflatbuffers`、C++20） | 実装済み。`document.hpp` は PIMPL で FlatBuffers / ImGui / SDL を隠蔽。`editor.hpp` のみ `<imgui.h>` を include。SDL 非依存 |
+| `include/imflatbuffers.h` | 単一公開ヘッダ（名前空間 `ImFlatBuffers`、ImGui 準拠命名、C++20） | 実装済み。PIMPL で FlatBuffers / ImGui / SDL を隠蔽。SDL 非依存 |
 | `src/` | `schema_model.cpp`、`codec.cpp`、`document.cpp`、`editor.cpp` と内部ヘッダ | 実装済み。`STATIC` ライブラリ `imflatbuffers`。FlatBuffers と `imfb_imgui` に依存、SDL 非依存 |
 | `cmake/imfb_dependencies.cmake` | `flatc 25.12.19` 検証、macOS Nix `git` 回避、`FetchContent` 固定タグ | 実装済み。後の M4（Emscripten）からも同じタグで再利用する設計 |
 | `tests/` | 自前 C++20 ランナー `imfb_tests`（26 ケース）と網羅・拒否用スキーマ | 実装済み。`imflatbuffers` と FlatBuffers ヘッダのみ使用（外部テストフレームワークなし） |
@@ -35,8 +35,8 @@ ImFlatBuffers は、ウィンドウや OS ファイルダイアログを持た�
 * [`include/imflatbuffers/document.hpp`](../include/imflatbuffers/document.hpp): `LoadOptions`（`size_prefixed = false`, `check_identifier = true`）、`Buffer`、`Presence`（`Absent` / `Present`）、`FieldKind`、`FieldView`、`DrawResult`、およびムーブ専用 PIMPL クラス `Document`。
   * 入口は `Document::load` と `Document::create_empty`。
   * パスは `.` 区切りと 10 進添字 `[n]`（例: `items[0].position.x`）。`fields("")` がルート `table` のフィールド一覧（宣言順）を返します。
-  * 失敗した操作は `Document` を変更しません。`rebuild()` は基準バッファと `dirty()` を変えず、`rebuild_and_commit()` は成功時のみ基準バッファを更新して `dirty` を落とします。`revert()` は最後の `load` / `create_empty` / 成功した `rebuild_and_commit` の基準へ戻します。
-* [`include/imflatbuffers/editor.hpp`](../include/imflatbuffers/editor.hpp): `Result<DrawResult> draw(Document&)`。`ImGui::NewFrame`、`Render`、ホストウィンドウの `Begin` / `End` は呼ばず、カレント ImGui コンテキストが無ければ `ErrorCode::NoImGuiContext` を返します。
+  * 失敗した操作は `Document` を変更しません。`rebuild()` は基準バッファと `IsDirty()` を変えず、`RebuildAndCommit()` は成功時のみ基準バッファを更新して `dirty` を落とします。`revert()` は最後の `load` / `create_empty` / 成功した `rebuild_and_commit` の基準へ戻します。
+* [`include/imflatbuffers/editor.hpp`](../include/imflatbuffers/editor.hpp): `Result<DrawResult> Draw(Document&)`。`ImGui::NewFrame`、`Render`、ホストウィンドウの `Begin` / `End` は呼ばず、カレント ImGui コンテキストが無ければ `ImFbErrorCode_NoImGuiContext` を返します。
 * [`include/imflatbuffers/imflatbuffers.hpp`](../include/imflatbuffers/imflatbuffers.hpp): 上記 4 ヘッダを include するアンブレラヘッダ。
 
 ### 3. 実行時スキーマ駆動と編集・再構築モデル
@@ -46,7 +46,7 @@ ImFlatBuffers は、ウィンドウや OS ファイルダイアログを持た�
 入力の正は実行時に渡される `.bfbs` とデータバッファであり、未知スキーマを開くために `flatc` 生成 C++ オブジェクト API を前提としません。
 
 1. `.bfbs` を `reflection::VerifySchemaBuffer` で検証し、`reflection::GetSchema` で `reflection::Schema` を取得します。
-2. `compile_schema()` が `SchemaModel` へ変換し、`UType` / `Union` / `Array` / `Vector64` / `offset64` を含むスキーマを `ErrorCode::UnsupportedType` で全体拒否します（部分的には開きません）。
+2. `compile_schema()` が `SchemaModel` へ変換し、`UType` / `Union` / `Array` / `Vector64` / `offset64` を含むスキーマを `ImFbErrorCode_UnsupportedType` で全体拒否します（部分的には開きません）。
 3. `struct` のアライメント・サイズ・自己参照・入れ子深度（`max_nesting = 64`）、vtable オフセットの妥当性・16 ビット vtable サイズ上限・重複を検証し、スキーマのフィールド一覧をオフセット順（宣言順）へ並べ替えます。
 
 #### 3.2 データバッファ検証とデコード（`src/codec.cpp`）
@@ -60,8 +60,8 @@ ImFlatBuffers は、ウィンドウや OS ファイルダイアログを持た�
 
 既存バッファ内の文字列や `vector` をその場で延長せず、再構築のたびに新しい `flatbuffers::FlatBufferBuilder` を構築します。
 
-1. `find_missing_required()` で、`present` なテーブル配下に欠落した `(required)` フィールド（`deprecated` を除く）が無いか確認し、欠落があれば `ErrorCode::RequiredField` を返します。
-2. `SizeEstimator` で FlatBuffers のサイズ上限（全体 2 GiB、単一テーブルのインライン 64 KiB）と verifier のテーブル数上限（1,000,000 テーブル）内に収まるか事前確認し、ビルダー内部の assert や再読込不能バッファの生成を防ぎます（超過時は `ErrorCode::OutOfRange`）。
+1. `find_missing_required()` で、`present` なテーブル配下に欠落した `(required)` フィールド（`deprecated` を除く）が無いか確認し、欠落があれば `ImFbErrorCode_RequiredField` を返します。
+2. `SizeEstimator` で FlatBuffers のサイズ上限（全体 2 GiB、単一テーブルのインライン 64 KiB）と verifier のテーブル数上限（1,000,000 テーブル）内に収まるか事前確認し、ビルダー内部の assert や再読込不能バッファの生成を防ぎます（超過時は `ImFbErrorCode_OutOfRange`）。
 3. `FlatBufferBuilder::ForceDefaults(true)` を有効にし、ボトムアップでシリアライズします。
    * 先に子要素（`string`、入れ子 `table`、`vector`）を書き出してオフセットを得る。
    * テーブル内ではアライメント幅の大きい順にフィールドを並べ、`present` なフィールドだけを `AddElement` / `AddStructOffset` / `AddOffset` で書き込む。`absent` なフィールドは書かない。
@@ -75,7 +75,7 @@ flowchart LR
   Buf["入力データバッファ"] --> Verify["TableWalker + Verify / VerifySizePrefixed"]
   Model --> Verify
   Verify --> Tree["Document (Node ツリー / present 管理)"]
-  Tree --> UI["draw(Document&) -> Dear ImGui"]
+  Tree --> UI["Draw(Document&) -> Dear ImGui"]
   UI --> Tree
   Tree --> Rebuild["Fresh FlatBufferBuilder (ForceDefaults)"]
   Model --> Rebuild
@@ -86,7 +86,7 @@ flowchart LR
 
 #### 4.1 実装済みの型とウィジェット
 
-`draw(Document&)` はツリー走査中にウィジェットを描画しつつ編集操作をキューへ集め、走査完了後に `Document` の公開 setter 経由で適用します。
+`Draw(Document&)` はツリー走査中にウィジェットを描画しつつ編集操作をキューへ集め、走査完了後に `Document` の公開 setter 経由で適用します。
 
 | 分類 | 対象 | 実装した Dear ImGui 対応 |
 | :--- | :--- | :--- |
@@ -116,8 +116,8 @@ flowchart LR
 #### 5.1 実装済みのネイティブ SDL3 サンプル（`samples/sdl3/`）
 
 * **エントリポイントと描画（`main.cpp`）:** `<SDL3/SDL_main.h>` の前で `SDL_MAIN_USE_CALLBACKS` を定義し、`main()` を書かず `SDL_AppInit`、`SDL_AppEvent`、`SDL_AppIterate`、`SDL_AppQuit` で構成しています。Dear ImGui `v1.93.1` の `backends/imgui_impl_sdl3.cpp` と `backends/imgui_impl_sdlrenderer3.cpp` を `samples/sdl3/` でのみコンパイルし、`SDL_Renderer` へ描画します（`ImGuiConfigFlags_NavEnableKeyboard`、`IniFilename = nullptr`、HiDPI スケール対応、ドッキング・マルチビューポート無効）。
-* **起動時データ（`app.cpp`、`embed_bfbs.cmake`）:** ビルド時に `flatc --binary --schema` で生成した `demo.bfbs` を `embed_bfbs.cmake` で C++ ヘッダへ埋め込み、起動時に公開 `Document` API で初期 `Catalog` バッファを構築して `rebuild_and_commit()` します（`title="Demo"`, `revision=1`, 1 件の `Item`、`score` と `children` は `absent`、`position=(0,0)` は `present`、`tags=["demo"]`、`IMFB`、サイズ接頭辞なし）。
-* **自動再構築と UI:** 毎フレーム `imflatbuffers::draw(*document_)` の後に `dirty()` なら `rebuild_and_commit()` を呼び、失敗時は基準バイト列を維持したままエラーを表示します。手動の `Rebuild` / `Revert` ボタン、次回読み込み用 `Size-prefixed (next open)` チェックボックス、およびステータス表示（`dirty`、バイト数、サイズ接頭辞有無）を備えます。
+* **起動時データ（`app.cpp`、`embed_bfbs.cmake`）:** ビルド時に `flatc --binary --schema` で生成した `demo.bfbs` を `embed_bfbs.cmake` で C++ ヘッダへ埋め込み、起動時に公開 `Document` API で初期 `Catalog` バッファを構築して `RebuildAndCommit()` します（`title="Demo"`, `revision=1`, 1 件の `Item`、`score` と `children` は `absent`、`position=(0,0)` は `present`、`tags=["demo"]`、`IMFB`、サイズ接頭辞なし）。
+* **自動再構築と UI:** 毎フレーム `ImFlatBuffers::Draw(*document_)` の後に `IsDirty()` なら `RebuildAndCommit()` を呼び、失敗時は基準バイト列を維持したままエラーを表示します。手動の `Rebuild` / `Revert` ボタン、次回読み込み用 `Size-prefixed (next open)` チェックボックス、およびステータス表示（`dirty`、バイト数、サイズ接頭辞有無）を備えます。
 * **非同期ファイルダイアログ（`file_dialogs.cpp`）:** `SDL_ShowOpenFileDialog`（`allow_many = false`）と `SDL_ShowSaveFileDialog` を使用し、フィルタはスキーマに `bfbs` / `*`、データに `bin` / `*` を指定します。コールバックは別スレッドから呼ばれ得るため、`mutex` で保護した `Inbox` へパス／エラー文字列を渡すだけとし、`SDL_LoadFile` / `SDL_SaveFile` と `Document` 操作はすべて SDL メインスレッドで実行します。
 
 #### 5.2 M4: Emscripten（WebAssembly）と GitHub Pages 配信（未実装）
@@ -158,7 +158,7 @@ ImFlatBuffers cleanly separates the **C++20 core library** (`imflatbuffers`, `ST
 
 | Path | Responsibility | Status & Dependency Boundary |
 | :--- | :--- | :--- |
-| `include/imflatbuffers/` | 5 public headers (`namespace imflatbuffers`, C++20) | Implemented. `document.hpp` hides FlatBuffers / ImGui / SDL behind PIMPL; only `editor.hpp` includes `<imgui.h>`. No SDL dependency |
+| `include/imflatbuffers.h` | Single public header (`namespace ImFlatBuffers`, ImGui-style naming, C++20) | Implemented. Hides FlatBuffers / ImGui / SDL behind PIMPL. No SDL dependency |
 | `src/` | `schema_model.cpp`, `codec.cpp`, `document.cpp`, `editor.cpp`, internal headers | Implemented. `STATIC` library `imflatbuffers`; links `flatbuffers` and `imfb_imgui`; no SDL dependency |
 | `cmake/imfb_dependencies.cmake` | `flatc 25.12.19` check, macOS Nix `git` workaround, pinned `FetchContent` | Implemented; structured for reuse by M4 (Emscripten) with identical tags |
 | `tests/` | Hand-written C++20 runner `imfb_tests` (26 cases) and coverage/negative schemas | Implemented. Uses only `imflatbuffers` and FlatBuffers headers (no external test framework) |
@@ -177,8 +177,8 @@ The public interface consists solely of five headers:
 * [`include/imflatbuffers/document.hpp`](../include/imflatbuffers/document.hpp): `LoadOptions` (`size_prefixed = false`, `check_identifier = true`), `Buffer`, `Presence` (`Absent` / `Present`), `FieldKind`, `FieldView`, `DrawResult`, and move-only PIMPL `Document`.
   * Entry points: `Document::load` and `Document::create_empty`.
   * Path syntax uses `.` and decimal `[n]` (e.g. `items[0].position.x`); `fields("")` lists root table fields in declaration order.
-  * Failed operations leave `Document` unchanged. `rebuild()` preserves the baseline and `dirty()`; `rebuild_and_commit()` replaces the baseline and clears `dirty` only on success; `revert()` restores the last baseline.
-* [`include/imflatbuffers/editor.hpp`](../include/imflatbuffers/editor.hpp): `Result<DrawResult> draw(Document&)`. Never calls `ImGui::NewFrame`, `Render`, or window `Begin` / `End`; returns `ErrorCode::NoImGuiContext` when no ImGui context is current.
+  * Failed operations leave `Document` unchanged. `rebuild()` preserves the baseline and `IsDirty()`; `RebuildAndCommit()` replaces the baseline and clears `dirty` only on success; `revert()` restores the last baseline.
+* [`include/imflatbuffers/editor.hpp`](../include/imflatbuffers/editor.hpp): `Result<DrawResult> Draw(Document&)`. Never calls `ImGui::NewFrame`, `Render`, or window `Begin` / `End`; returns `ImFbErrorCode_NoImGuiContext` when no ImGui context is current.
 * [`include/imflatbuffers/imflatbuffers.hpp`](../include/imflatbuffers/imflatbuffers.hpp): Umbrella header including the four headers above.
 
 ### 3. Runtime Schema Compilation, Verification, and Reconstruction
@@ -188,7 +188,7 @@ The public interface consists solely of five headers:
 The authoritative inputs are a runtime `.bfbs` binary schema and data buffer; opening an unknown schema does not require `flatc`-generated C++ object API classes.
 
 1. `.bfbs` bytes are verified with `reflection::VerifySchemaBuffer` and loaded via `reflection::GetSchema`.
-2. `compile_schema()` builds an internal `SchemaModel` and rejects any schema containing `UType`, `Union`, `Array`, `Vector64`, or `offset64` fields with `ErrorCode::UnsupportedType` (never partially opened).
+2. `compile_schema()` builds an internal `SchemaModel` and rejects any schema containing `UType`, `Union`, `Array`, `Vector64`, or `offset64` fields with `ImFbErrorCode_UnsupportedType` (never partially opened).
 3. Struct alignment/size/cycles/nesting depth (`max_nesting = 64`), vtable offsets/overlaps, and the 16-bit vtable size limit are validated, and fields are sorted into declaration order by offset.
 
 #### 3.2 Buffer Verification and Decoding (`src/codec.cpp`)
@@ -202,8 +202,8 @@ The authoritative inputs are a runtime `.bfbs` binary schema and data buffer; op
 
 Strings and vectors are never resized in place. Every rebuild constructs a new buffer using a fresh `flatbuffers::FlatBufferBuilder`:
 
-1. `find_missing_required()` checks that no present table lacks a `(required)` non-`deprecated` field (`ErrorCode::RequiredField`).
-2. `SizeEstimator` bounds output size (2 GiB buffer, 64 KiB inline per table) and enforces the verifier's 1,000,000-table limit upfront so `FlatBufferBuilder` cannot abort and every successful rebuild can be loaded back (`ErrorCode::OutOfRange`).
+1. `find_missing_required()` checks that no present table lacks a `(required)` non-`deprecated` field (`ImFbErrorCode_RequiredField`).
+2. `SizeEstimator` bounds output size (2 GiB buffer, 64 KiB inline per table) and enforces the verifier's 1,000,000-table limit upfront so `FlatBufferBuilder` cannot abort and every successful rebuild can be loaded back (`ImFbErrorCode_OutOfRange`).
 3. Serialization runs bottom-up with `FlatBufferBuilder::ForceDefaults(true)`:
    * Out-of-line children (`string`, nested `table`, `vector`) are serialized first to obtain offsets.
    * Within each table, fields are written widest-alignment first; only `present` fields are emitted (`AddElement`, `AddStructOffset`, `AddOffset`), while `absent` fields are omitted.
@@ -215,7 +215,7 @@ Strings and vectors are never resized in place. Every rebuild constructs a new b
 
 #### 4.1 Implemented Types and Widgets
 
-`draw(Document&)` traverses the `Node` tree, queues edit actions during drawing, and applies them via `Document`'s public setters once traversal finishes.
+`Draw(Document&)` traverses the `Node` tree, queues edit actions during drawing, and applies them via `Document`'s public setters once traversal finishes.
 
 | Category | Scope | Implemented Dear ImGui Mapping |
 | :--- | :--- | :--- |
@@ -246,7 +246,7 @@ Strings and vectors are never resized in place. Every rebuild constructs a new b
 
 * **Callbacks & rendering (`main.cpp`):** Defines `SDL_MAIN_USE_CALLBACKS` before `<SDL3/SDL_main.h>` and implements `SDL_AppInit`, `SDL_AppEvent`, `SDL_AppIterate`, and `SDL_AppQuit` (no `main()`). Compiles Dear ImGui `v1.93.1` `backends/imgui_impl_sdl3.cpp` and `backends/imgui_impl_sdlrenderer3.cpp` solely in `samples/sdl3/` and renders through `SDL_Renderer` (`ImGuiConfigFlags_NavEnableKeyboard`, `IniFilename = nullptr`, HiDPI scaling, no docking or multi-viewport).
 * **Startup document (`app.cpp`, `embed_bfbs.cmake`):** Compiles `schemas/demo.fbs` via `flatc --binary --schema` and embeds `demo.bfbs` into a generated header so the binary does not depend on working directory. At startup, builds the initial `Catalog` document via public `Document` APIs and commits it (`title="Demo"`, `revision=1`, one `Item` with `score` and `children` absent, `position=(0,0)` present, `tags=["demo"]`, `IMFB`, non-size-prefixed).
-* **End-of-frame rebuild & UI:** Calls `rebuild_and_commit()` at the end of any frame where `document_->dirty()` is true; keeps baseline bytes and shows the error on failure. Exposes `Rebuild`, `Revert`, `Size-prefixed (next open)`, and status (`dirty`, byte count, size-prefix flag).
+* **End-of-frame rebuild & UI:** Calls `RebuildAndCommit()` at the end of any frame where `document_->IsDirty()` is true; keeps baseline bytes and shows the error on failure. Exposes `Rebuild`, `Revert`, `Size-prefixed (next open)`, and status (`dirty`, byte count, size-prefix flag).
 * **Asynchronous file dialogs (`file_dialogs.cpp`):** Uses `SDL_ShowOpenFileDialog` (`allow_many = false`) and `SDL_ShowSaveFileDialog` with `bfbs`/`*` (schema) and `bin`/`*` (data) filters. Callbacks only store path/error strings in a mutex-protected `Inbox`; all `SDL_LoadFile` / `SDL_SaveFile` and `Document` calls stay strictly on the SDL main thread.
 
 #### 5.2 M4: Emscripten (WebAssembly) and GitHub Pages Deployment (Not Implemented Yet)

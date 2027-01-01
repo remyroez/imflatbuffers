@@ -8,10 +8,10 @@
 
 #include <flatbuffers/reflection.h>
 
-#include "imflatbuffers/document.hpp"
-#include "imflatbuffers/error.hpp"
+#include "imflatbuffers.h"
+#include "imflatbuffers.h"
 
-namespace imflatbuffers::detail {
+namespace ImFlatBuffers::detail {
 
 // Values are held in FlatBuffers wire format (little endian). std::string keeps
 // scalars in its inline storage, so a scalar costs no allocation.
@@ -31,14 +31,14 @@ inline constexpr std::size_t max_field_offset = 0xFFFF - sizeof(std::uint16_t);
 
 struct ValueType {
   reflection::BaseType base = reflection::None;
-  FieldKind kind = FieldKind::Unsupported;
+  ImFbFieldKind kind = ImFbFieldKind_Unsupported;
   std::size_t index = 0;  // Into objects (Struct, Table) or enums (Enum).
   std::size_t size = 0;   // Bytes stored inline; an offset for String/Table/Vector.
   std::size_t align = 1;
 
   // Stored in place rather than behind an offset.
   bool is_inline() const {
-    return kind != FieldKind::String && kind != FieldKind::Table && kind != FieldKind::Vector;
+    return kind != ImFbFieldKind_String && kind != ImFbFieldKind_Table && kind != ImFbFieldKind_Vector;
   }
 };
 
@@ -78,4 +78,4 @@ struct SchemaModel {
 // would make flatbuffers::Verify or the codec misbehave.
 Result<SchemaModel> compile_schema(const reflection::Schema& schema);
 
-}  // namespace imflatbuffers::detail
+}  // namespace ImFlatBuffers::detail
