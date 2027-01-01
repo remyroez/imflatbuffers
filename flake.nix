@@ -23,6 +23,7 @@
             cmake
             ninja
             pkg-config
+            git
             flatbuffers
             sdl3
           ];
@@ -32,6 +33,7 @@
             emscripten
             cmake
             ninja
+            git
             python3
             flatbuffers
           ];
