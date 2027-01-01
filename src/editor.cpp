@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -12,6 +13,7 @@
 #include <imgui_stdlib.h>
 
 #include "document_impl.hpp"
+#include "guard.hpp"
 #include "scalar.hpp"
 
 namespace imflatbuffers {
@@ -23,6 +25,28 @@ using detail::SchemaModel;
 using detail::ValueType;
 
 using Edit = std::function<Result<void>(Document&)>;
+
+// Pairs an ImGui Push or Begin with its Pop or End, so an exception while
+// drawing does not leave the caller's window with an unbalanced stack.
+template <void (*Close)()>
+struct Scope {
+  Scope() = default;
+  Scope(const Scope&) = delete;
+  Scope& operator=(const Scope&) = delete;
+  ~Scope() { Close(); }
+};
+
+struct IdScope : Scope<&ImGui::PopID> {
+  explicit IdScope(const char* id) { ImGui::PushID(id); }
+};
+
+struct DisabledScope : Scope<&ImGui::EndDisabled> {
+  explicit DisabledScope(bool disabled) { ImGui::BeginDisabled(disabled); }
+};
+
+// For functions that open a scope only when they return true.
+using TreeScope = Scope<&ImGui::TreePop>;
+using ComboScope = Scope<&ImGui::EndCombo>;
 
 // Draws the tree and collects edits. They run after the walk, because a setter
 // may replace the nodes being drawn.
@@ -44,8 +68,8 @@ class Painter {
   }
 
   void draw_field(const FieldInfo& field, const Node& node, const std::string& path) {
-    ImGui::PushID(path.c_str());
-    ImGui::BeginDisabled(field.deprecated);
+    const IdScope id(path.c_str());
+    const DisabledScope disabled(field.deprecated);
     const bool outer_read_only = read_only_;
     read_only_ = read_only_ || field.deprecated;
     if (node.present) {
@@ -59,8 +83,6 @@ class Painter {
       draw_absent(field, path);
     }
     read_only_ = outer_read_only;
-    ImGui::EndDisabled();
-    ImGui::PopID();
   }
 
   void draw_absent(const FieldInfo& field, const std::string& path) {
@@ -116,15 +138,14 @@ class Painter {
       }
       case FieldKind::Struct:
       case FieldKind::Table: {
-        const bool open = tree_node(label);
+        const auto tree = tree_node(label);
         buttons();
-        if (!open) return;
+        if (!tree) return;
         if (type.kind == FieldKind::Table) {
           draw_table(type.index, node, path);
         } else {
           draw_struct(type.index, node, offset, path);
         }
-        ImGui::TreePop();
         return;
       }
       default:
@@ -138,9 +159,8 @@ class Painter {
                    const std::string& path) {
     for (const auto& member : model_.objects[object].fields) {
       const std::string member_path = path + '.' + member.name;
-      ImGui::PushID(member_path.c_str());
+      const IdScope id(member_path.c_str());
       draw_value(member.name, member.type, node, offset + member.offset, member_path, [] {});
-      ImGui::PopID();
     }
   }
 
@@ -176,6 +196,7 @@ class Painter {
                  const std::string& path) {
     const std::string preview = detail::format_scalar(model_, type, source);
     if (!ImGui::BeginCombo(label.c_str(), preview.c_str())) return;
+    const ComboScope combo;
     const std::int64_t current = detail::load_integer(type, source);
     for (const auto& [name, value] : model_.enums[type.index].values) {
       const bool selected = value == current;
@@ -184,16 +205,15 @@ class Painter {
       }
       if (selected) ImGui::SetItemDefaultFocus();
     }
-    ImGui::EndCombo();
   }
 
   template <typename Buttons>
   void draw_vector(const FieldInfo& field, const Node& node, const std::string& path,
                    const Buttons& buttons) {
     const std::size_t count = detail::vector_count(node, field.element);
-    const bool open = tree_node(field.name + " [" + std::to_string(count) + ']');
+    const auto tree = tree_node(field.name + " [" + std::to_string(count) + ']');
     buttons();
-    if (!open) return;
+    if (!tree) return;
 
     const bool one_row_each =
         field.element.kind != FieldKind::Struct && field.element.kind != FieldKind::Table;
@@ -210,10 +230,9 @@ class Painter {
       for (std::size_t i = 0; i < count; ++i) draw_element(field, node, i, count, path);
     }
 
-    if (!read_only_ && ImGui::Button("Add")) {
+    if (!read_only_ && button("Add", true)) {
       push([path, count](Document& document) { return document.vector_resize(path, count + 1); });
     }
-    ImGui::TreePop();
   }
 
   void draw_element(const FieldInfo& field, const Node& vector, std::size_t index,
@@ -224,7 +243,7 @@ class Painter {
     const Node& node = element.is_inline() ? vector : vector.children[index];
     const std::size_t offset = element.is_inline() ? index * element.size : 0;
 
-    ImGui::PushID(path.c_str());
+    const IdScope id(path.c_str());
     draw_value(label, element, node, offset, path, [&] {
       if (read_only_) return;
       ImGui::SameLine();
@@ -246,23 +265,25 @@ class Painter {
         });
       }
     });
-    ImGui::PopID();
   }
 
-  bool tree_node(const std::string& label) const {
+  // Holds a scope while the node is open.
+  std::optional<TreeScope> tree_node(const std::string& label) const {
     // A disabled node cannot be opened, so deprecated contents start open.
     const ImGuiTreeNodeFlags flags =
         ImGuiTreeNodeFlags_FramePadding |
         (read_only_ ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None);
     // A fixed ID keeps a vector open while the count in its label changes.
-    return ImGui::TreeNodeEx("node", flags, "%s", label.c_str());
+    if (!ImGui::TreeNodeEx("node", flags, "%s", label.c_str())) return std::nullopt;
+    return std::optional<TreeScope>(std::in_place);
   }
 
+  // Buttons get an ID scope of their own: a value widget is labelled with its
+  // field name, and a schema may well name a field "Set" or "Clear".
   static bool button(const char* label, bool enabled) {
-    ImGui::BeginDisabled(!enabled);
-    const bool pressed = ImGui::Button(label);
-    ImGui::EndDisabled();
-    return pressed;
+    const IdScope id("button");
+    const DisabledScope disabled(!enabled);
+    return ImGui::Button(label);
   }
 
   template <typename T>
@@ -286,33 +307,36 @@ class Painter {
   bool read_only_ = false;  // Inside a deprecated field.
 };
 
+// Nothing here throws once an edit has succeeded: setters report through their
+// result, and failures are only moved until then.
+Result<DrawResult> apply(detail::State& state, Document& document, const std::vector<Edit>& edits) {
+  DrawResult drawn;
+  for (const Edit& edit : edits) {
+    auto applied = edit(document);
+    if (applied) {
+      drawn.edited = true;
+    } else if (state.unreported) {
+      state.unreported = std::move(applied);
+    }
+  }
+  if (drawn.edited || state.unreported) return Result<DrawResult>::success(drawn);
+  Error error = state.unreported.error();
+  state.unreported = Result<void>::success();
+  return Result<DrawResult>::failure(std::move(error));
+}
+
 }  // namespace
 
 Result<DrawResult> draw(Document& document) {
-  using Drawn = Result<DrawResult>;
-  if (!ImGui::GetCurrentContext()) {
-    return Drawn::failure({ErrorCode::NoImGuiContext, "no current ImGui context"});
-  }
-  try {
-    const auto& state = detail::DocumentAccess::state(document);
+  return detail::guarded<Result<DrawResult>>([&] {
+    if (!ImGui::GetCurrentContext()) {
+      return Result<DrawResult>::failure({ErrorCode::NoImGuiContext, "no current ImGui context"});
+    }
+    auto& state = detail::DocumentAccess::state(document);
     Painter painter(state.model);
     painter.draw_root(state.root);
-
-    DrawResult result;
-    Error error;
-    for (const Edit& edit : painter.edits()) {
-      if (const auto applied = edit(document)) {
-        result.edited = true;
-      } else if (error.code == ErrorCode::Ok) {
-        error = applied.error();
-      }
-    }
-    // `edited` must reach the caller, so an error is reported only alone.
-    if (!result.edited && error.code != ErrorCode::Ok) return Drawn::failure(std::move(error));
-    return Drawn::success(result);
-  } catch (...) {
-    return Drawn::failure({ErrorCode::Internal, "exception while drawing"});
-  }
+    return apply(state, document, painter.edits());
+  });
 }
 
 }  // namespace imflatbuffers

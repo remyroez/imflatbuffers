@@ -121,6 +121,8 @@ class Compiler {
         }
       } else if (info.offset != 4 + 2 * static_cast<std::size_t>(field->id())) {
         return invalid(where + " has an invalid vtable offset");
+      } else if (info.offset > max_field_offset) {
+        return invalid(where + " lies past the largest possible vtable");
       }
       if (info.type.is_inline() && info.type.kind != FieldKind::Struct) {
         info.optional_scalar = field->optional();

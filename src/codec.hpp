@@ -42,7 +42,8 @@ Node decode_buffer(const SchemaModel& model, std::span<const std::uint8_t> data,
 // Path of the first required field that is absent from a present table, or "".
 std::string find_missing_required(const SchemaModel& model, const Node& root);
 
-// Serializes the tree with a fresh FlatBufferBuilder.
+// Serializes the tree with a fresh FlatBufferBuilder. Fails with OutOfRange
+// when the result would exceed a size or table count that verify_buffer accepts.
 Result<std::vector<std::uint8_t>> encode_buffer(const SchemaModel& model, const Node& root,
                                                 bool size_prefixed);
 

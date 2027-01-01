@@ -95,7 +95,9 @@ class Document {
   void revert();
 
   // Builds a new buffer without touching the baseline or the dirty flag. Fails
-  // with RequiredField while a present table lacks a required field.
+  // with RequiredField while a present table lacks a required field, and with
+  // OutOfRange when load() could not read the result back: 2 GiB, 64 KiB inline
+  // in one table, or 1,000,000 tables.
   Result<Buffer> rebuild() const;
   // Same, and on success the new bytes become the baseline and dirty clears.
   Result<Buffer> rebuild_and_commit();
