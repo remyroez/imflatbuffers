@@ -1,0 +1,17 @@
+namespace imfb.sample.unsupported;
+
+table TextPayload {
+  text: string;
+}
+
+table NumberPayload {
+  value: int;
+}
+
+union Payload { TextPayload, NumberPayload }
+
+table Envelope {
+  payload: Payload;
+}
+
+root_type Envelope;

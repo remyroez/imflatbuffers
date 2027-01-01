@@ -1,0 +1,26 @@
+namespace imfb.sample.settings;
+
+struct Color {
+  r: ubyte;
+  g: ubyte;
+  b: ubyte;
+  a: ubyte;
+}
+
+table Window {
+  width: ushort = 1280;
+  height: ushort = 720;
+  maximized: bool = false;
+  background: Color;
+}
+
+table Settings {
+  app_name: string;
+  max_items: uint = 100;
+  scale: float = 1.0;
+  auto_save: bool = true;
+  window: Window;
+  recent_files: [string];
+}
+
+root_type Settings;

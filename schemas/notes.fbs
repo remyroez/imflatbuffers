@@ -1,0 +1,35 @@
+namespace imfb.sample.notes;
+
+enum Priority : ubyte { Low = 0, Normal = 1, High = 2 }
+
+struct Date {
+  year: ushort;
+  month: ubyte;
+  day: ubyte;
+}
+
+table Entry {
+  id: uint;
+  heading: string;
+  body: string;
+  priority: Priority = Normal;
+  done: bool = false;
+  created: Date;
+  labels: [string];
+  old_index: int (deprecated);
+}
+
+table Section {
+  name: string;
+  entries: [Entry];
+}
+
+table Notebook {
+  title: string (required);
+  version: ushort = 1;
+  legacy_tag: string (deprecated);
+  sections: [Section];
+}
+
+root_type Notebook;
+file_identifier "NOTE";

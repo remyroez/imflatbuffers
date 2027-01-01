@@ -33,3 +33,28 @@ add_executable(imfb_sample
 target_include_directories(imfb_sample PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_include_directories(imfb_sample SYSTEM PRIVATE "${imgui_SOURCE_DIR}/backends")
 target_link_libraries(imfb_sample PRIVATE imflatbuffers SDL3::SDL3)
+
+# Compile all sample schemas under schemas/ into <build>/samples/sdl3/schemas/*.bfbs
+# so they are ready to open directly from the sample UI.
+set(imfb_sample_schema_out_dir "${CMAKE_CURRENT_BINARY_DIR}/schemas")
+set(imfb_sample_schema_files
+    "${PROJECT_SOURCE_DIR}/schemas/demo.fbs"
+    "${PROJECT_SOURCE_DIR}/schemas/scalars.fbs"
+    "${PROJECT_SOURCE_DIR}/schemas/notes.fbs"
+    "${PROJECT_SOURCE_DIR}/schemas/settings.fbs"
+    "${PROJECT_SOURCE_DIR}/schemas/unsupported_union.fbs")
+set(imfb_sample_bfbs_outputs "")
+foreach(imfb_fbs IN LISTS imfb_sample_schema_files)
+    get_filename_component(imfb_name "${imfb_fbs}" NAME_WE)
+    set(imfb_bfbs "${imfb_sample_schema_out_dir}/${imfb_name}.bfbs")
+    add_custom_command(
+        OUTPUT "${imfb_bfbs}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${imfb_sample_schema_out_dir}"
+        COMMAND "${IMFB_FLATC_EXECUTABLE}" --binary --schema
+                -o "${imfb_sample_schema_out_dir}" "${imfb_fbs}"
+        DEPENDS "${imfb_fbs}"
+        COMMENT "Compiling ${imfb_name}.fbs to schemas/${imfb_name}.bfbs"
+        VERBATIM)
+    list(APPEND imfb_sample_bfbs_outputs "${imfb_bfbs}")
+endforeach()
+add_custom_target(imfb_sample_schemas ALL DEPENDS ${imfb_sample_bfbs_outputs})

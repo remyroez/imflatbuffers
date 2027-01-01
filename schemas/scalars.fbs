@@ -1,0 +1,24 @@
+namespace imfb.sample.scalars;
+
+enum Level : byte { Low = -1, Normal = 0, High = 1 }
+
+table ScalarSample {
+  flag: bool = true;
+  i8: byte = -8;
+  u8: ubyte = 200;
+  i16: short = -1024;
+  u16: ushort = 50000;
+  i32: int = -100000;
+  u32: uint = 3000000;
+  i64: long = -9000000000;
+  // Keep <= INT64_MAX due to flatc 25.12.19 writing larger ulong defaults as 0.
+  u64: ulong = 9000000000;
+  f32: float = 1.5;
+  f64: double = 3.141592653589793;
+  level: Level = Normal;
+  int_values: [int];
+  float_values: [float];
+}
+
+root_type ScalarSample;
+file_identifier "SCLR";
