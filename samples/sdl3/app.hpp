@@ -17,11 +17,16 @@ class App {
   imflatbuffers::Result<void> create_demo_document();
 
   // Handles a finished file dialog, draws the UI, and commits edits. Call
-  // between ImGui::NewFrame and ImGui::Render. `window` parents the dialogs.
-  void update(SDL_Window* window);
+  // between ImGui::NewFrame and ImGui::Render. Dialog requests are queued so
+  // native modal panels never open mid-ImGui-frame.
+  void update();
+
+  // Opens any dialog queued during update(). Call outside the ImGui frame
+  // (after ImGui::Render / SDL_RenderPresent).
+  void present_pending_dialog(SDL_Window* window);
 
  private:
-  void draw_toolbar(SDL_Window* window);
+  void draw_toolbar();
   void draw_status();
   void rebuild();
   void revert();
@@ -37,6 +42,7 @@ class App {
 
   std::optional<imflatbuffers::Document> document_;
   FileDialogs dialogs_;
+  std::optional<DialogKind> requested_dialog_;
   bool size_prefixed_ = false;  // Applies to the next file that is opened.
   std::string message_;         // Last successful file operation.
   std::string error_;           // Last failed file operation or edit.

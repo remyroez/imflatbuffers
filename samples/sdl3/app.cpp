@@ -91,7 +91,7 @@ Result<void> App::create_demo_document() {
   return Result<void>::success();
 }
 
-void App::update(SDL_Window* window) {
+void App::update() {
   if (const auto result = dialogs_.poll()) handle(*result);
 
   const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -100,7 +100,7 @@ void App::update(SDL_Window* window) {
   ImGui::Begin("ImFlatBuffers", nullptr,
                ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                    ImGuiWindowFlags_NoSavedSettings);
-  draw_toolbar(window);
+  draw_toolbar();
   draw_status();
   ImGui::Separator();
   ImGui::BeginChild("fields", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None,
@@ -114,15 +114,22 @@ void App::update(SDL_Window* window) {
   if (document_->dirty()) rebuild();
 }
 
-void App::draw_toolbar(SDL_Window* window) {
-  ImGui::BeginDisabled(dialogs_.pending());
-  if (ImGui::Button("Open schema...")) dialogs_.show(DialogKind::OpenSchema, window);
+void App::present_pending_dialog(SDL_Window* window) {
+  if (!requested_dialog_) return;
+  const DialogKind kind = *requested_dialog_;
+  requested_dialog_.reset();
+  dialogs_.show(kind, window);
+}
+
+void App::draw_toolbar() {
+  ImGui::BeginDisabled(dialogs_.pending() || requested_dialog_.has_value());
+  if (ImGui::Button("Open schema...")) requested_dialog_ = DialogKind::OpenSchema;
   ImGui::SameLine();
-  if (ImGui::Button("Open data...")) dialogs_.show(DialogKind::OpenData, window);
+  if (ImGui::Button("Open data...")) requested_dialog_ = DialogKind::OpenData;
   ImGui::SameLine();
-  if (ImGui::Button("Save schema...")) dialogs_.show(DialogKind::SaveSchema, window);
+  if (ImGui::Button("Save schema...")) requested_dialog_ = DialogKind::SaveSchema;
   ImGui::SameLine();
-  if (ImGui::Button("Save data...")) dialogs_.show(DialogKind::SaveData, window);
+  if (ImGui::Button("Save data...")) requested_dialog_ = DialogKind::SaveData;
   ImGui::EndDisabled();
   ImGui::SameLine();
   ImGui::Checkbox("Size-prefixed (next open)", &size_prefixed_);

@@ -20,7 +20,14 @@ struct Host {
   bool context_ready = false;
   bool platform_ready = false;
   bool renderer_ready = false;
+  bool in_iterate = false;
   sample::App app;
+};
+
+struct IterateGuard {
+  bool& flag;
+  explicit IterateGuard(bool& f) : flag(f) { flag = true; }
+  ~IterateGuard() { flag = false; }
 };
 
 SDL_AppResult fail(const char* what) {
@@ -83,6 +90,11 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
 
 SDL_AppResult SDL_AppIterate(void* appstate) {
   Host* host = static_cast<Host*>(appstate);
+  // AppKit modal sheet animations and Cocoa live resize can pump nested run
+  // loops that re-enter SDL_AppIterate before the outer frame finishes.
+  if (host->in_iterate) return SDL_APP_CONTINUE;
+  const IterateGuard guard(host->in_iterate);
+
   if (SDL_GetWindowFlags(host->window) & SDL_WINDOW_MINIMIZED) {
     // Dialog answers wait until the window is restored.
     SDL_Delay(10);
@@ -92,7 +104,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
   ImGui_ImplSDLRenderer3_NewFrame();
   ImGui_ImplSDL3_NewFrame();
   ImGui::NewFrame();
-  host->app.update(host->window);
+  host->app.update();
   ImGui::Render();
 
   const ImVec2 framebuffer_scale = ImGui::GetIO().DisplayFramebufferScale;
@@ -101,6 +113,9 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
   SDL_RenderClear(host->renderer);
   ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), host->renderer);
   SDL_RenderPresent(host->renderer);
+
+  // Open any queued file dialog outside the ImGui frame.
+  host->app.present_pending_dialog(host->window);
   return SDL_APP_CONTINUE;
 }
 
