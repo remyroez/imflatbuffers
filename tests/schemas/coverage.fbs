@@ -11,6 +11,8 @@ table Label {
   text: string (required);
 }
 
+table Empty {}
+
 table Coverage {
   next: Coverage;
   flag: bool = true;
@@ -32,6 +34,8 @@ table Coverage {
   numbers: [long];
   modes: [Mode];
   points: [Point];
+  ints: [int];
+  entries: [Empty];
 }
 
 root_type Coverage;
