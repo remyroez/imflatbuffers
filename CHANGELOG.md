@@ -23,7 +23,7 @@
 
 ### Pending / Not Yet Implemented
 
-* `CMakePresets.json` の `IMFB_BUILD_TESTS` / `IMFB_BUILD_SAMPLE` は `main` 統合時に `ON` 化する予定で、現在は `OFF` のまま。
+* `CMakePresets.json` の `IMFB_BUILD_TESTS` / `IMFB_BUILD_SAMPLE` を `ON` 化し、`debug` / `sanitize` プリセットで検証した。
 * M4（Emscripten / WebAssembly ビルド、`MEMFS` 入出力、CI、GitHub Pages 配信）は未実装。
 * GUI の手動操作、実 OS ファイルダイアログ、Linux / Windows / `Release` / Emscripten 環境は未検証。
 

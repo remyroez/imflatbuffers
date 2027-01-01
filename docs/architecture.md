@@ -3,8 +3,8 @@
 [日本語](#日本語) | [English](#english) | [確認した公式資料 / Official References](#確認した公式資料--official-references)
 
 > **状態 / Status: 統合ブランチで M1〜M3 実装済み（`0.1.0`、`main` 統合前） / M1–M3 Implemented on Integration Branch (`0.1.0`, pre-`main` integration)**  
-> コアライブラリ（`imflatbuffers`）、ホストテスト 26 ケース（`imfb_tests`）、ネイティブ SDL3 サンプル（`imfb_sample`）、および固定タグの `FetchContent` 構成は実装・ビルド検証済みです。`main` へのマージ、`CMakePresets.json` のオプション `ON` 化、および M4（Emscripten / WebAssembly ビルド、ブラウザ `MEMFS` 入出力、CI、GitHub Pages 配信）は未完了・未実装です。  
-> The core library (`imflatbuffers`), 26 host tests (`imfb_tests`), native SDL3 sample (`imfb_sample`), and pinned `FetchContent` setup are implemented and build-verified. Merging to `main`, switching `CMakePresets.json` options to `ON`, and M4 (Emscripten / WebAssembly, browser `MEMFS` I/O, CI, and GitHub Pages deployment) remain pending / unimplemented.
+> コアライブラリ（`imflatbuffers`）、ホストテスト 26 ケース（`imfb_tests`）、ネイティブ SDL3 サンプル（`imfb_sample`）、固定タグの `FetchContent` 構成、および `CMakePresets.json`（テスト・サンプル `ON`）は実装・ビルド検証済みです。M4（Emscripten / WebAssembly ビルド、ブラウザ `MEMFS` 入出力、CI、GitHub Pages 配信）は未実装です。  
+> The core library (`imflatbuffers`), 26 host tests (`imfb_tests`), native SDL3 sample (`imfb_sample`), pinned `FetchContent` setup, and `CMakePresets.json` (with tests and sample `ON`) are implemented and build-verified. M4 (Emscripten / WebAssembly, browser `MEMFS` I/O, CI, and GitHub Pages deployment) remains unimplemented.
 
 ---
 

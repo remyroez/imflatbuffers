@@ -3,8 +3,8 @@
 [日本語](#日本語) | [English](#english)
 
 > **状態 / Status: 統合ブランチで M1〜M3 実装済み（`0.1.0`、`main` 統合前） / M1–M3 Implemented on Integration Branch (`0.1.0`, pre-`main` integration)**  
-> マイルストーン 1〜3（コアライブラリ、ホストテスト、ネイティブ SDL3 サンプル）は統合ブランチ上で実装・ビルド検証済みです。`main` への統合、`CMakePresets.json` のオプション `ON` 化、およびマイルストーン 4（Emscripten / WebAssembly ビルドと GitHub Pages 配信）は未完了・未実装です。  
-> Milestones 1–3 (core library, host tests, and native SDL3 sample) are implemented and build-verified on the integration branch. Merging to `main`, turning `CMakePresets.json` options `ON`, and Milestone 4 (Emscripten / WebAssembly build and GitHub Pages deployment) remain pending / unimplemented.
+> マイルストーン 1〜3（コアライブラリ、ホストテスト、ネイティブ SDL3 サンプル、`CMakePresets.json` の `ON` 化）は実装・検証済みです。マイルストーン 4（Emscripten / WebAssembly ビルドと GitHub Pages 配信）は未実装です。  
+> Milestones 1–3 (core library, host tests, native SDL3 sample, and `CMakePresets.json` enabled) are implemented and verified. Milestone 4 (Emscripten / WebAssembly build and GitHub Pages deployment) remains unimplemented.
 
 ---
 
@@ -18,7 +18,7 @@
   * 自前 C++20 ホストテスト `imfb_tests`（26 ケース、Debug 1.25 秒および ASan+UBSan 3.10 秒で全件合格、`ctest` 登録済み）
   * ネイティブ SDL3 メインコールバックサンプル `imfb_sample`（Debug および ASan+UBSan のコンパイル・リンク確認済み。GUI 手動操作および実ファイルダイアログは未検証）
 * **`main` 統合前に残っている作業:**
-  * オーナー確認後の `CMakePresets.json`（`debug` / `sanitize` / `release`）における `IMFB_BUILD_TESTS` と `IMFB_BUILD_SAMPLE` の `ON` 化とプリセット経由での検証
+  * `CMakePresets.json`（`debug` / `sanitize` / `release`）における `IMFB_BUILD_TESTS` と `IMFB_BUILD_SAMPLE` の `ON` 化とプリセット経由での検証は完了
   * `main` へのマージおよび `origin` への push（オーナー承認待ち）
 * **未着手（M4 以降）:**
   * Emscripten（WebAssembly）対応、ブラウザ `MEMFS` 入出力、CI、GitHub Pages 配信
@@ -74,7 +74,7 @@
   * Self-contained C++20 host test runner `imfb_tests` (26 cases, all passing in Debug 1.25 s and ASan+UBSan 3.10 s via CTest)
   * Native SDL3 main-callback sample `imfb_sample` (Debug and ASan+UBSan compile/link verified; interactive GUI and real OS file dialogs not yet manually verified)
 * **Remaining before closing M1–M3 on `main`:**
-  * Switching `IMFB_BUILD_TESTS` and `IMFB_BUILD_SAMPLE` to `ON` in `CMakePresets.json` (`debug` / `sanitize` / `release`) and running preset verification after owner approval
+  * `IMFB_BUILD_TESTS` and `IMFB_BUILD_SAMPLE` are now `ON` in `CMakePresets.json` (`debug` / `sanitize` / `release`) and verified via presets
   * Merging to `main` and pushing to `origin` (awaiting owner approval)
 * **Not started yet (M4 and later):**
   * Emscripten (WebAssembly) build, browser `MEMFS` file I/O, CI, and GitHub Pages deployment

@@ -4,7 +4,7 @@
 
 > **現在の状態: 統合ブランチで M1〜M3 実装済み（`0.1.0`、`main` 統合前）**  
 > **実装済み:** C++20 リフレクション編集コアライブラリ（`imflatbuffers`）、ホストテスト 26 ケース（`imfb_tests`）、ネイティブ SDL3 サンプル（`imfb_sample`）、および固定タグによる `FetchContent` 依存取得。  
-> **未完了・未実装:** `main` へのマージ、`CMakePresets.json` のテスト／サンプル設定の `ON` 化、および M4（Emscripten / WebAssembly ビルド、ブラウザの `MEMFS` 入出力、CI、GitHub Pages 配信）。
+> **未実装:** M4（Emscripten / WebAssembly ビルド、ブラウザの `MEMFS` 入出力、CI、GitHub Pages 配信）。
 
 ## 概要
 
@@ -75,7 +75,7 @@
 
 ネイティブ開発環境は Nix Flake（[`flake.nix`](./flake.nix)、または [`.envrc`](./.envrc) による `direnv`）を使います。configure 時に `flatc --version` が `25.12.19` を含まない場合はエラーになります。
 
-> **プリセットに関する注意:** [`CMakePresets.json`](./CMakePresets.json)（`debug` / `sanitize` / `release`）の `IMFB_BUILD_TESTS` と `IMFB_BUILD_SAMPLE` は、`main` 統合時に `ON` へ切り替える予定のため、現在は `OFF` のままです。テストやサンプルをビルドするときは `-DIMFB_BUILD_TESTS=ON` や `-DIMFB_BUILD_SAMPLE=ON` を明示指定してください。
+> **プリセットに関する注意:** [`CMakePresets.json`](./CMakePresets.json)（`debug` / `sanitize` / `release`）では `IMFB_BUILD_TESTS=ON` と `IMFB_BUILD_SAMPLE=ON` が有効です。`nix develop -c cmake --preset debug`、`--build --preset debug`、`ctest --preset debug`（または `sanitize`）で一括実行できます。
 
 ### コアライブラリとホストテスト（`imfb_tests`）
 

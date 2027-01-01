@@ -4,7 +4,7 @@
 
 > **Status: M1–M3 Implemented on Integration Branch (`0.1.0`, pre-`main` integration)**  
 > **Implemented:** The C++20 reflection editor core library (`imflatbuffers`), 26 host round-trip and boundary tests (`imfb_tests`), and the native SDL3 sample (`imfb_sample`) with pinned `FetchContent` dependencies.  
-> **Not yet completed / Not implemented:** Merging into `main`, switching `CMakePresets.json` test/sample options to `ON`, and M4 (Emscripten / WebAssembly build, browser `MEMFS` file I/O, CI, and GitHub Pages deployment).
+> **Not yet implemented:** M4 (Emscripten / WebAssembly build, browser `MEMFS` file I/O, CI, and GitHub Pages deployment).
 
 ## Overview
 
@@ -75,7 +75,7 @@ Dependencies are fetched via CMake `FetchContent` in [`cmake/imfb_dependencies.c
 
 Enter the Nix Flake shell ([`flake.nix`](./flake.nix), or `direnv` via [`.envrc`](./.envrc)). CMake checks `flatc --version` at configure time and fails unless it matches `25.12.19`.
 
-> **Note on presets:** [`CMakePresets.json`](./CMakePresets.json) (`debug`, `sanitize`, `release`) currently keeps `IMFB_BUILD_TESTS=OFF` and `IMFB_BUILD_SAMPLE=OFF` until `main` integration. Pass `-DIMFB_BUILD_TESTS=ON` and/or `-DIMFB_BUILD_SAMPLE=ON` explicitly to build tests or the sample.
+> **Note on presets:** [`CMakePresets.json`](./CMakePresets.json) (`debug`, `sanitize`, `release`) enables both `IMFB_BUILD_TESTS=ON` and `IMFB_BUILD_SAMPLE=ON`. Run `nix develop -c cmake --preset debug`, `--build --preset debug`, and `ctest --preset debug` (or `sanitize`).
 
 ### Core Library and Host Tests (`imfb_tests`)
 

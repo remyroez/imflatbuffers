@@ -7,8 +7,8 @@
       "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "IMFB_BUILD_TESTS": "OFF",
-        "IMFB_BUILD_SAMPLE": "OFF",
+        "IMFB_BUILD_TESTS": "ON",
+        "IMFB_BUILD_SAMPLE": "ON",
         "IMFB_WARNINGS_AS_ERRORS": "ON",
         "IMFB_ENABLE_SANITIZERS": "OFF"
       }
