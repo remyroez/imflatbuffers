@@ -3,8 +3,8 @@
 [日本語](#日本語) | [English](#english) | [確認した公式資料 / Official References](#確認した公式資料--official-references)
 
 > **状態 / Status: 統合ブランチで M1〜M3 実装済み（`0.1.0`、`main` 統合前） / M1–M3 Implemented on Integration Branch (`0.1.0`, pre-`main` integration)**  
-> コアライブラリ（`imflatbuffers`）、ホストテスト 23 ケース（`imfb_tests`）、ネイティブ SDL3 サンプル（`imfb_sample`）、および固定タグの `FetchContent` 構成は実装・ビルド検証済みです。`main` へのマージ、`CMakePresets.json` のオプション `ON` 化、および M4（Emscripten / WebAssembly ビルド、ブラウザ `MEMFS` 入出力、CI、GitHub Pages 配信）は未完了・未実装です。  
-> The core library (`imflatbuffers`), 23 host tests (`imfb_tests`), native SDL3 sample (`imfb_sample`), and pinned `FetchContent` setup are implemented and build-verified. Merging to `main`, switching `CMakePresets.json` options to `ON`, and M4 (Emscripten / WebAssembly, browser `MEMFS` I/O, CI, and GitHub Pages deployment) remain pending / unimplemented.
+> コアライブラリ（`imflatbuffers`）、ホストテスト 26 ケース（`imfb_tests`）、ネイティブ SDL3 サンプル（`imfb_sample`）、および固定タグの `FetchContent` 構成は実装・ビルド検証済みです。`main` へのマージ、`CMakePresets.json` のオプション `ON` 化、および M4（Emscripten / WebAssembly ビルド、ブラウザ `MEMFS` 入出力、CI、GitHub Pages 配信）は未完了・未実装です。  
+> The core library (`imflatbuffers`), 26 host tests (`imfb_tests`), native SDL3 sample (`imfb_sample`), and pinned `FetchContent` setup are implemented and build-verified. Merging to `main`, switching `CMakePresets.json` options to `ON`, and M4 (Emscripten / WebAssembly, browser `MEMFS` I/O, CI, and GitHub Pages deployment) remain pending / unimplemented.
 
 ---
 
@@ -19,7 +19,7 @@ ImFlatBuffers は、ウィンドウや OS ファイルダイアログを持た�
 | `include/imflatbuffers/` | 公開ヘッダ 5 ファイル（名前空間 `imflatbuffers`、C++20） | 実装済み。`document.hpp` は PIMPL で FlatBuffers / ImGui / SDL を隠蔽。`editor.hpp` のみ `<imgui.h>` を include。SDL 非依存 |
 | `src/` | `schema_model.cpp`、`codec.cpp`、`document.cpp`、`editor.cpp` と内部ヘッダ | 実装済み。`STATIC` ライブラリ `imflatbuffers`。FlatBuffers と `imfb_imgui` に依存、SDL 非依存 |
 | `cmake/imfb_dependencies.cmake` | `flatc 25.12.19` 検証、macOS Nix `git` 回避、`FetchContent` 固定タグ | 実装済み。後の M4（Emscripten）からも同じタグで再利用する設計 |
-| `tests/` | 自前 C++20 ランナー `imfb_tests`（23 ケース）と網羅・拒否用スキーマ | 実装済み。`imflatbuffers` と FlatBuffers ヘッダのみ使用（外部テストフレームワークなし） |
+| `tests/` | 自前 C++20 ランナー `imfb_tests`（26 ケース）と網羅・拒否用スキーマ | 実装済み。`imflatbuffers` と FlatBuffers ヘッダのみ使用（外部テストフレームワークなし） |
 | `samples/sdl3/` | SDL3 メインコールバックアプリ（`main.cpp`、`app.cpp`、`file_dialogs.cpp`、`embed_bfbs.cmake`） | ネイティブ版実装済み。`imflatbuffers`、`SDL3::SDL3`、Dear ImGui の SDL3 / `SDL_Renderer` バックエンドを使用。Emscripten 分岐は未実装（M4） |
 | `schemas/demo.fbs` | サンプルおよびテスト用の契約スキーマ（`Catalog` / `Item`、`file_identifier "IMFB"`） | ビルド時に `flatc --binary --schema` で `.bfbs` へ変換 |
 | `docs/decisions.md` / `docs/m1-m3-plan.md` | 確定事項および M1〜M3 実装契約 | リーダー管理 |
@@ -47,12 +47,12 @@ ImFlatBuffers は、ウィンドウや OS ファイルダイアログを持た�
 
 1. `.bfbs` を `reflection::VerifySchemaBuffer` で検証し、`reflection::GetSchema` で `reflection::Schema` を取得します。
 2. `compile_schema()` が `SchemaModel` へ変換し、`UType` / `Union` / `Array` / `Vector64` / `offset64` を含むスキーマを `ErrorCode::UnsupportedType` で全体拒否します（部分的には開きません）。
-3. `struct` のアライメント・サイズ・自己参照・入れ子深度（`max_nesting = 64`）、vtable オフセットの妥当性と重複を検証し、スキーマのフィールド一覧をオフセット順（宣言順）へ並べ替えます。
+3. `struct` のアライメント・サイズ・自己参照・入れ子深度（`max_nesting = 64`）、vtable オフセットの妥当性・16 ビット vtable サイズ上限・重複を検証し、スキーマのフィールド一覧をオフセット順（宣言順）へ並べ替えます。
 
 #### 3.2 データバッファ検証とデコード（`src/codec.cpp`）
 
 1. 最小・最大バッファ長を確認し、`LoadOptions::size_prefixed` が真のときは先頭 32 ビットのサイズ接頭辞が `data.size() - 4` と一致することを検証します（サイズ接頭辞の有無は自動判定しません）。
-2. `flatbuffers::Verify` / `flatbuffers::VerifySizePrefixed` を呼ぶ前に独自の `TableWalker` でテーブル階層を走査します。FlatBuffers `v25.12.19` の `Verify` はテーブルフィールドのオフセット範囲確認前に読む箇所があり、また `bool` 戻り値だけでは深度超過と破損バッファを区別できないため、`TableWalker` で `DepthExceeded`（64 段超）と `InvalidBuffer` を先に切り分けます。
+2. `flatbuffers::Verify` / `flatbuffers::VerifySizePrefixed` を呼ぶ前に独自の `TableWalker` でテーブル・文字列・ベクタの全オフセットを走査します。FlatBuffers `v25.12.19` の `Verify` はフィールドオフセット範囲確認前に読む箇所があり、また `bool` 戻り値だけでは深度超過と破損バッファを区別できないため、`TableWalker` で `DepthExceeded`（64 段超）と `InvalidBuffer` を先に切り分けます。
 3. 続けて `flatbuffers::Verify` または `flatbuffers::VerifySizePrefixed` でスキーマ整合性を検証し、`check_identifier` が真かつスキーマに 4 バイト `file_identifier` がある場合は `flatbuffers::BufferHasIdentifier` で確認します（不一致は `IdentifierMismatch`）。
 4. 検証済みバッファを `GetAnyRoot` / `GetAnySizePrefixedRoot` で読み取り、各フィールドの `present` 状態を保持するメモリ上の `Node` ツリーへデコードします。
 
@@ -61,7 +61,7 @@ ImFlatBuffers は、ウィンドウや OS ファイルダイアログを持た�
 既存バッファ内の文字列や `vector` をその場で延長せず、再構築のたびに新しい `flatbuffers::FlatBufferBuilder` を構築します。
 
 1. `find_missing_required()` で、`present` なテーブル配下に欠落した `(required)` フィールド（`deprecated` を除く）が無いか確認し、欠落があれば `ErrorCode::RequiredField` を返します。
-2. `SizeEstimator` で FlatBuffers のサイズ上限内に収まるか事前確認し、ビルダー内部の assert を防ぎます（超過時は `ErrorCode::OutOfRange`）。
+2. `SizeEstimator` で FlatBuffers のサイズ上限（全体 2 GiB、単一テーブルのインライン 64 KiB）と verifier のテーブル数上限（1,000,000 テーブル）内に収まるか事前確認し、ビルダー内部の assert や再読込不能バッファの生成を防ぎます（超過時は `ErrorCode::OutOfRange`）。
 3. `FlatBufferBuilder::ForceDefaults(true)` を有効にし、ボトムアップでシリアライズします。
    * 先に子要素（`string`、入れ子 `table`、`vector`）を書き出してオフセットを得る。
    * テーブル内ではアライメント幅の大きい順にフィールドを並べ、`present` なフィールドだけを `AddElement` / `AddStructOffset` / `AddOffset` で書き込む。`absent` なフィールドは書かない。
@@ -109,7 +109,7 @@ flowchart LR
 #### 4.3 スキーマとテスト網羅
 
 * [`schemas/demo.fbs`](../schemas/demo.fbs)（`Catalog` / `Item` / `Vec2` / `ItemKind`、`file_identifier "IMFB"`）はサンプルとテスト共通の契約スキーマです。
-* `tests/schemas/` に `coverage.fbs`（`COVR`）、`legacy.fbs` / `current.fbs`（`RECD`、`deprecated` 往復確認）、`union.fbs`、`union_vector.fbs`、`fixed_array.fbs` を置き、`tests/document_tests.cpp` の 23 ケースで往復・境界・異常系を検証しています。
+* `tests/schemas/` に `coverage.fbs`（`COVR`）、`legacy.fbs` / `current.fbs`（`RECD`、`deprecated` 往復確認）、`union.fbs`、`union_vector.fbs`、`fixed_array.fbs` を置き、`tests/document_tests.cpp` の 26 ケースで往復・境界・異常系（vtable オフセット上限、テーブル数上限、非ルート破損オフセットを含む）を検証しています。
 
 ### 5. ネイティブ SDL3 サンプル（実装済み）と WebAssembly 設計（M4・未実装）
 
@@ -137,8 +137,8 @@ flowchart LR
   * SDL `release-3.4.22`（zlib、`IMFB_BUILD_SAMPLE=ON` 時のみ、`SDL_STATIC=ON`、`SDL_DIALOG=ON`）
 * **ツール検証と警告・サニタイザ:**
   * configure 時に `flatc --version` に `25.12.19` が含まれなければ `FATAL_ERROR`。
-  * `-Wall -Wextra -Wpedantic` と `IMFB_WARNINGS_AS_ERRORS` の `-Werror` は自作ターゲット（`imflatbuffers`, `imfb_tests`, `imfb_sample`）にのみ適用し、依存へは適用しません（`SYSTEM` インクルードで分離）。
-  * `IMFB_ENABLE_SANITIZERS=ON` は `-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer`（コンパイル）および `-fsanitize=address,undefined`（リンク）を `flatbuffers`、`imflatbuffers`、`imfb_tests`、`imfb_sample` へ適用します。
+  * `-Wall -Wextra -Wpedantic` と `IMFB_WARNINGS_AS_ERRORS` の `-Werror` は自作ターゲット（`imflatbuffers`, `imfb_tests`, `imfb_sample`）にのみ適用し、依存へは適用しません（`SYSTEM` インクルードで分離し、`imfb_sample` がコンパイルする上流 ImGui バックエンド 2 ファイルにも `-w` で警告を抑制）。
+  * `IMFB_ENABLE_SANITIZERS=ON` は `-fsanitize=address,undefined -fno-sanitize-recover=all`（コンパイル時は `-fno-omit-frame-pointer` を併用）を `flatbuffers`、`imflatbuffers`、`imfb_tests`、`imfb_sample` のコンパイル・リンク双方へ適用します。
   * macOS の Nix シェルでは `/usr/bin/git`（`xcrun` シム）が `DEVELOPER_DIR` の影響で失敗するため、`cmake/imfb_dependencies.cmake` が `DEVELOPER_DIR` を外した `xcode-select -p` から実体の `git` を自動解決します。
 
 ### 7. 既知の制限と未検証事項
@@ -161,7 +161,7 @@ ImFlatBuffers cleanly separates the **C++20 core library** (`imflatbuffers`, `ST
 | `include/imflatbuffers/` | 5 public headers (`namespace imflatbuffers`, C++20) | Implemented. `document.hpp` hides FlatBuffers / ImGui / SDL behind PIMPL; only `editor.hpp` includes `<imgui.h>`. No SDL dependency |
 | `src/` | `schema_model.cpp`, `codec.cpp`, `document.cpp`, `editor.cpp`, internal headers | Implemented. `STATIC` library `imflatbuffers`; links `flatbuffers` and `imfb_imgui`; no SDL dependency |
 | `cmake/imfb_dependencies.cmake` | `flatc 25.12.19` check, macOS Nix `git` workaround, pinned `FetchContent` | Implemented; structured for reuse by M4 (Emscripten) with identical tags |
-| `tests/` | Hand-written C++20 runner `imfb_tests` (23 cases) and coverage/negative schemas | Implemented. Uses only `imflatbuffers` and FlatBuffers headers (no external test framework) |
+| `tests/` | Hand-written C++20 runner `imfb_tests` (26 cases) and coverage/negative schemas | Implemented. Uses only `imflatbuffers` and FlatBuffers headers (no external test framework) |
 | `samples/sdl3/` | SDL3 main-callback app (`main.cpp`, `app.cpp`, `file_dialogs.cpp`, `embed_bfbs.cmake`) | Native sample implemented (`imflatbuffers`, `SDL3::SDL3`, Dear ImGui SDL3 / `SDL_Renderer` backends). No Emscripten branch yet (M4) |
 | `schemas/demo.fbs` | Contract schema (`Catalog` / `Item`, `file_identifier "IMFB"`) | Compiled to `.bfbs` at build time via `flatc --binary --schema` |
 | `docs/decisions.md` / `docs/m1-m3-plan.md` | Locked decisions and M1–M3 implementation contract | Maintained by project lead |
@@ -189,12 +189,12 @@ The authoritative inputs are a runtime `.bfbs` binary schema and data buffer; op
 
 1. `.bfbs` bytes are verified with `reflection::VerifySchemaBuffer` and loaded via `reflection::GetSchema`.
 2. `compile_schema()` builds an internal `SchemaModel` and rejects any schema containing `UType`, `Union`, `Array`, `Vector64`, or `offset64` fields with `ErrorCode::UnsupportedType` (never partially opened).
-3. Struct alignment/size/cycles/nesting depth (`max_nesting = 64`) and vtable offsets/overlaps are validated, and fields are sorted into declaration order by offset.
+3. Struct alignment/size/cycles/nesting depth (`max_nesting = 64`), vtable offsets/overlaps, and the 16-bit vtable size limit are validated, and fields are sorted into declaration order by offset.
 
 #### 3.2 Buffer Verification and Decoding (`src/codec.cpp`)
 
 1. Minimum/maximum buffer sizes are checked, and when `LoadOptions::size_prefixed` is true the leading 32-bit length prefix must equal `data.size() - 4` (never auto-detected).
-2. Before calling `flatbuffers::Verify` / `flatbuffers::VerifySizePrefixed`, an internal `TableWalker` traverses table offsets because FlatBuffers `v25.12.19` reads a table field offset before checking bounds and its `bool` return cannot distinguish depth overflow from corruption. `TableWalker` separates `DepthExceeded` (> 64 levels) from `InvalidBuffer`.
+2. Before calling `flatbuffers::Verify` / `flatbuffers::VerifySizePrefixed`, an internal `TableWalker` checks every table, string, and vector offset because FlatBuffers `v25.12.19` reads a field offset before checking bounds and its `bool` return cannot distinguish depth overflow from corruption. `TableWalker` separates `DepthExceeded` (> 64 levels) from `InvalidBuffer`.
 3. `flatbuffers::Verify` / `flatbuffers::VerifySizePrefixed` validates structural schema conformance, and when `check_identifier` is true and the schema declares a 4-byte `file_identifier`, `flatbuffers::BufferHasIdentifier` verifies it (`IdentifierMismatch` on mismatch).
 4. Verified data is decoded via `GetAnyRoot` / `GetAnySizePrefixedRoot` into an in-memory `Node` tree that tracks `present` state explicitly.
 
@@ -203,7 +203,7 @@ The authoritative inputs are a runtime `.bfbs` binary schema and data buffer; op
 Strings and vectors are never resized in place. Every rebuild constructs a new buffer using a fresh `flatbuffers::FlatBufferBuilder`:
 
 1. `find_missing_required()` checks that no present table lacks a `(required)` non-`deprecated` field (`ErrorCode::RequiredField`).
-2. `SizeEstimator` bounds output size upfront so `FlatBufferBuilder` cannot abort on oversized tables/buffers (`ErrorCode::OutOfRange`).
+2. `SizeEstimator` bounds output size (2 GiB buffer, 64 KiB inline per table) and enforces the verifier's 1,000,000-table limit upfront so `FlatBufferBuilder` cannot abort and every successful rebuild can be loaded back (`ErrorCode::OutOfRange`).
 3. Serialization runs bottom-up with `FlatBufferBuilder::ForceDefaults(true)`:
    * Out-of-line children (`string`, nested `table`, `vector`) are serialized first to obtain offsets.
    * Within each table, fields are written widest-alignment first; only `present` fields are emitted (`AddElement`, `AddStructOffset`, `AddOffset`), while `absent` fields are omitted.
@@ -238,7 +238,7 @@ Strings and vectors are never resized in place. Every rebuild constructs a new b
 #### 4.3 Contract and Test Schemas
 
 * [`schemas/demo.fbs`](../schemas/demo.fbs) (`Catalog` / `Item` / `Vec2` / `ItemKind`, `file_identifier "IMFB"`) is shared between sample and tests.
-* `tests/schemas/` provides `coverage.fbs` (`COVR`), `legacy.fbs` / `current.fbs` (`RECD`, deprecated round-trip), `union.fbs`, `union_vector.fbs`, and `fixed_array.fbs`, exercised by 23 cases in `tests/document_tests.cpp`.
+* `tests/schemas/` provides `coverage.fbs` (`COVR`), `legacy.fbs` / `current.fbs` (`RECD`, deprecated round-trip), `union.fbs`, `union_vector.fbs`, and `fixed_array.fbs`, exercised by 26 cases in `tests/document_tests.cpp` (including vtable offset limit, table count limit, and non-root bad offsets).
 
 ### 5. Native SDL3 Sample (Implemented) and WebAssembly Design (M4 — Not Implemented Yet)
 
@@ -266,8 +266,8 @@ Strings and vectors are never resized in place. Every rebuild constructs a new b
   * SDL `release-3.4.22` (zlib, fetched only when `IMFB_BUILD_SAMPLE=ON`, `SDL_STATIC=ON`, `SDL_DIALOG=ON`)
 * **Tooling, warnings, and sanitizers:**
   * Configure fails with `FATAL_ERROR` unless `flatc --version` contains `25.12.19`.
-  * `-Wall -Wextra -Wpedantic` and `-Werror` (`IMFB_WARNINGS_AS_ERRORS=ON`) apply only to project targets (`imflatbuffers`, `imfb_tests`, `imfb_sample`), while dependencies use `SYSTEM` includes.
-  * `IMFB_ENABLE_SANITIZERS=ON` applies `-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer` (compile) and `-fsanitize=address,undefined` (link) to `flatbuffers`, `imflatbuffers`, `imfb_tests`, and `imfb_sample`.
+  * `-Wall -Wextra -Wpedantic` and `-Werror` (`IMFB_WARNINGS_AS_ERRORS=ON`) apply only to project targets (`imflatbuffers`, `imfb_tests`, `imfb_sample`), while dependencies use `SYSTEM` includes (and the two upstream ImGui backend `.cpp` files compiled into `imfb_sample` use `-w`).
+  * `IMFB_ENABLE_SANITIZERS=ON` applies `-fsanitize=address,undefined -fno-sanitize-recover=all` (plus `-fno-omit-frame-pointer` on compile) to both compile and link flags of `flatbuffers`, `imflatbuffers`, `imfb_tests`, and `imfb_sample`.
   * On macOS under `nix develop`, `cmake/imfb_dependencies.cmake` works around the `/usr/bin/git` `xcrun` shim failing under Nix's `DEVELOPER_DIR` by resolving `git` via `xcode-select -p` (with `DEVELOPER_DIR` unset).
 
 ### 7. Known Limitations and Unverified Items

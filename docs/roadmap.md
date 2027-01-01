@@ -15,7 +15,7 @@
 * **実装・検証済み（M1〜M3、統合ブランチ上）:**
   * コアライブラリ `imflatbuffers`（`STATIC`、C++20、SDL 非依存、公開ヘッダ 5 ファイル）
   * 固定タグの `FetchContent` 依存管理（FlatBuffers `v25.12.19` Apache-2.0、Dear ImGui `v1.93.1` MIT、SDL `release-3.4.22` zlib）と `flatc 25.12.19` 検証
-  * 自前 C++20 ホストテスト `imfb_tests`（23 ケース、Debug および ASan+UBSan、`ctest` 登録済み）
+  * 自前 C++20 ホストテスト `imfb_tests`（26 ケース、Debug 1.25 秒および ASan+UBSan 3.10 秒で全件合格、`ctest` 登録済み）
   * ネイティブ SDL3 メインコールバックサンプル `imfb_sample`（Debug および ASan+UBSan のコンパイル・リンク確認済み。GUI 手動操作および実ファイルダイアログは未検証）
 * **`main` 統合前に残っている作業:**
   * オーナー確認後の `CMakePresets.json`（`debug` / `sanitize` / `release`）における `IMFB_BUILD_TESTS` と `IMFB_BUILD_SAMPLE` の `ON` 化とプリセット経由での検証
@@ -34,9 +34,9 @@
 
 ### マイルストーン 2: ホストテストとサニタイザ検証（実装済み — `main` 統合前）
 
-* `tests/document_tests.cpp` に外部テストフレームワークを使わない自前 C++20 ランナー `imfb_tests`（23 ケース）を実装し、`IMFB_BUILD_TESTS=ON` でビルド・CTest 実行できるよう構成した。
-* `schemas/demo.fbs` と `tests/schemas/`（`coverage.fbs`, `legacy.fbs`, `current.fbs`, `union.fbs`, `union_vector.fbs`, `fixed_array.fbs`）により、全スカラー幅、`absent` と `present` 既定値／空文字列／空ベクタの区別、`deprecated` 読み取り専用と値保持、`(required)` 拒否、サイズ接頭辞、`file_identifier` 不一致、破損・途中切断バッファ、深度超過、未対応型拒否を検証している。
-* `-DIMFB_BUILD_TESTS=ON -DIMFB_WARNINGS_AS_ERRORS=ON` で Debug ビルドおよび ASan+UBSan（`-DIMFB_ENABLE_SANITIZERS=ON`）ビルド＋ `ctest` を通している。
+* `tests/document_tests.cpp` に外部テストフレームワークを使わない自前 C++20 ランナー `imfb_tests`（26 ケース、監査後の回帰テスト 3 件 `vtable_offset_limit` / `table_count_limit` / `non_root_bad_offsets` を含む）を実装し、`IMFB_BUILD_TESTS=ON` でビルド・CTest 実行できるよう構成した。
+* `schemas/demo.fbs` と `tests/schemas/`（`coverage.fbs`, `legacy.fbs`, `current.fbs`, `union.fbs`, `union_vector.fbs`, `fixed_array.fbs`）により、全スカラー幅、`absent` と `present` 既定値／空文字列／空ベクタの区別、`deprecated` 読み取り専用と値保持、`(required)` 拒否、サイズ接頭辞、`file_identifier` 不一致、破損・途中切断バッファ、非ルート破損オフセット、深度超過、vtable オフセット上限、テーブル数上限、未対応型拒否を検証している。
+* `-DIMFB_BUILD_TESTS=ON -DIMFB_WARNINGS_AS_ERRORS=ON` で Debug ビルド（1.25 秒）および ASan+UBSan（`-DIMFB_ENABLE_SANITIZERS=ON`、3.10 秒）ビルド＋ `ctest` の全 26 ケース合格を確認している。
 
 ### マイルストーン 3: ネイティブ SDL3 サンプル（実装済み — `main` 統合前、GUI 手動操作は未検証）
 
@@ -71,7 +71,7 @@
 * **Implemented & build-verified (M1–M3 on integration branch):**
   * Core C++20 `STATIC` library `imflatbuffers` (SDL-independent, 5 public headers)
   * Pinned `FetchContent` dependencies (FlatBuffers `v25.12.19` Apache-2.0, Dear ImGui `v1.93.1` MIT, SDL `release-3.4.22` zlib) and `flatc 25.12.19` version check
-  * Self-contained C++20 host test runner `imfb_tests` (23 cases, Debug and ASan+UBSan via CTest)
+  * Self-contained C++20 host test runner `imfb_tests` (26 cases, all passing in Debug 1.25 s and ASan+UBSan 3.10 s via CTest)
   * Native SDL3 main-callback sample `imfb_sample` (Debug and ASan+UBSan compile/link verified; interactive GUI and real OS file dialogs not yet manually verified)
 * **Remaining before closing M1–M3 on `main`:**
   * Switching `IMFB_BUILD_TESTS` and `IMFB_BUILD_SAMPLE` to `ON` in `CMakePresets.json` (`debug` / `sanitize` / `release`) and running preset verification after owner approval
@@ -90,9 +90,9 @@
 
 ### Milestone 2: Host Tests and Sanitizer Gate (Implemented — Pre-`main` Integration)
 
-* Added the hand-written C++20 runner `imfb_tests` (`tests/document_tests.cpp`, 23 cases, no external test framework) wired to CTest under `IMFB_BUILD_TESTS=ON`.
-* Exercised `schemas/demo.fbs` and `tests/schemas/` (`coverage.fbs`, `legacy.fbs`, `current.fbs`, `union.fbs`, `union_vector.fbs`, `fixed_array.fbs`) for all scalar widths, absent vs. present defaults/empty strings/empty vectors, `deprecated` read-only and copy-through behavior, `(required)` enforcement, size prefixes, `file_identifier` mismatch, truncated/corrupt buffers, depth limits, and unsupported-type rejection.
-* Verified Debug and ASan+UBSan (`-DIMFB_ENABLE_SANITIZERS=ON`) builds with `-DIMFB_WARNINGS_AS_ERRORS=ON` and `ctest`.
+* Added the hand-written C++20 runner `imfb_tests` (`tests/document_tests.cpp`, 26 cases including 3 post-audit regression tests `vtable_offset_limit`, `table_count_limit`, and `non_root_bad_offsets`, no external test framework) wired to CTest under `IMFB_BUILD_TESTS=ON`.
+* Exercised `schemas/demo.fbs` and `tests/schemas/` (`coverage.fbs`, `legacy.fbs`, `current.fbs`, `union.fbs`, `union_vector.fbs`, `fixed_array.fbs`) for all scalar widths, absent vs. present defaults/empty strings/empty vectors, `deprecated` read-only and copy-through behavior, `(required)` enforcement, size prefixes, `file_identifier` mismatch, truncated/corrupt buffers, non-root bad offsets, depth limits, vtable offset limits, table count limits, and unsupported-type rejection.
+* Verified Debug (1.25 s) and ASan+UBSan (`-DIMFB_ENABLE_SANITIZERS=ON`, 3.10 s) builds with `-DIMFB_WARNINGS_AS_ERRORS=ON` and `ctest` (26/26 passed).
 
 ### Milestone 3: Native SDL3 Sample (Implemented — Pre-`main` Integration; Interactive GUI Unverified)
 
