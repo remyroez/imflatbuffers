@@ -23,8 +23,6 @@ jobs:
 
       - uses: DeterminateSystems/nix-installer-action@v16
 
-      - uses: DeterminateSystems/magic-nix-cache-action@v8
-
       - name: Configure Web
         run: >
           nix develop .#web -c emcmake cmake -S . -B build/web -G Ninja

@@ -26,7 +26,22 @@
             git
             flatbuffers
             sdl3
+          ] ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
+            wayland-scanner
           ];
+          buildInputs = pkgs.lib.optionals pkgs.stdenv.isLinux (with pkgs; [
+            libx11
+            libxext
+            libxrandr
+            libxcursor
+            libxi
+            libxfixes
+            libxscrnsaver
+            libxkbcommon
+            wayland
+            wayland-protocols
+            libGL
+          ]);
         };
         web = pkgs.mkShell {
           nativeBuildInputs = with pkgs; [

@@ -26,8 +26,6 @@ jobs:
 
       - uses: DeterminateSystems/nix-installer-action@v16
 
-      - uses: DeterminateSystems/magic-nix-cache-action@v8
-
       - name: Configure (${{ matrix.preset }})
         run: nix develop -c cmake --preset ${{ matrix.preset }}
 
@@ -44,8 +42,6 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: DeterminateSystems/nix-installer-action@v16
-
-      - uses: DeterminateSystems/magic-nix-cache-action@v8
 
       - name: Configure Web
         run: >
