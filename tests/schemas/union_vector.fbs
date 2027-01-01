@@ -1,0 +1,4 @@
+table Text { value: string; }
+union Content { Text }
+table Message { contents: [Content]; }
+root_type Message;

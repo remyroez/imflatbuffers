@@ -1,0 +1,38 @@
+namespace imfb.tests;
+
+enum Mode : short { Low = -5, Normal = 0, High = 300 }
+
+struct Point {
+  x: double;
+  y: short;
+}
+
+table Label {
+  text: string (required);
+}
+
+table Coverage {
+  next: Coverage;
+  flag: bool = true;
+  i8: byte;
+  u8: ubyte;
+  i16: short;
+  u16: ushort;
+  i32: int = -17;
+  u32: uint;
+  i64: long;
+  u64: ulong = 42;
+  f32: float = 1.5;
+  f64: double;
+  mode: Mode = Low;
+  title: string;
+  label: Label;
+  labels: [Label];
+  tags: [string];
+  numbers: [long];
+  modes: [Mode];
+  points: [Point];
+}
+
+root_type Coverage;
+file_identifier "COVR";

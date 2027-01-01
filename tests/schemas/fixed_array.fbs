@@ -1,0 +1,3 @@
+struct Pair { values: [int:2]; }
+table Record { pair: Pair; }
+root_type Record;

@@ -1,0 +1,11 @@
+namespace imfb.tests;
+
+table Record {
+  revision: uint;
+  number: int;
+  labels: [string];
+  unused: string;
+}
+
+root_type Record;
+file_identifier "RECD";
