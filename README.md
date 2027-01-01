@@ -2,9 +2,9 @@
 
 [日本語 (README.ja.md)](./README.ja.md)
 
-> **Status: M1–M3 Implemented (`0.1.0`)**  
-> **Implemented:** The C++20 reflection editor core library (`imflatbuffers`), 26 host round-trip and boundary tests (`imfb_tests`), and the native sample app ([`samples/sdl3/`](./samples/sdl3/README.md)).  
-> **Not yet implemented:** M4 (Emscripten / WebAssembly build, browser `MEMFS` file I/O, CI, and GitHub Pages deployment).
+> **Status: M1–M4 Implemented (`0.1.0`)**  
+> **Implemented:** The C++20 reflection editor core library (`imflatbuffers`), 26 host round-trip and boundary tests (`imfb_tests`), the native and WebAssembly sample app ([`samples/sdl3/`](./samples/sdl3/README.md)), and GitHub Actions CI / Pages workflows.  
+> **Pending:** Live GitHub Pages deployment verification (requires pushing workflows and enabling GitHub Pages in repository settings).
 
 ## Overview
 
@@ -105,13 +105,11 @@ A standalone native sample lives in [`samples/sdl3/`](./samples/sdl3/README.md) 
 * **`ulong` defaults above `INT64_MAX` (`flatc 25.12.19`):** FlatBuffers' reflection schema stores `default_integer` as signed 64-bit (`int64_t`), so `ulong` schema default values exceeding `INT64_MAX` are a known limitation with `flatc 25.12.19`.
 * **Not yet verified:** Linux, Windows, `Release` builds, and Emscripten / WebAssembly builds (`nix develop .#web`).
 
-## Planned Web Demo (M4 — Not Implemented Yet)
+## Web Demo and CI (M4)
 
-> Emscripten / WebAssembly support and GitHub Pages deployment are **not implemented or live yet**.
+The repository includes single-threaded Emscripten (`nix develop .#web`) support and GitHub Actions workflows (`.github/workflows/ci.yml` and `.github/workflows/pages.yml`). See [`samples/sdl3/README.md`](./samples/sdl3/README.md) ([日本語](./samples/sdl3/README.ja.md)) for Web build and local serve instructions.
 
-* **Browser build (`nix develop .#web`):** Planned to reuse `cmake/imfb_dependencies.cmake` with the same dependency tags as native builds, targeting single-threaded WebAssembly (GitHub Pages does not serve COOP/COEP headers required for `SharedArrayBuffer`).
-* **Browser file I/O:** Planned to stage `.bfbs` and data buffers in Emscripten `MEMFS`, load via browser file selection, and export via browser download.
-* **Planned Web demo URL:** `https://remyroez.github.io/imflatbuffers/` (**not live yet**).
+* **Planned Web demo URL:** `https://remyroez.github.io/imflatbuffers/` (**not verified live yet — push and enable GitHub Pages to deploy**).
 
 ## Documentation
 

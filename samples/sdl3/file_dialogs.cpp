@@ -3,7 +3,151 @@
 #include <iterator>
 #include <utility>
 
+#ifdef __EMSCRIPTEN__
+#include <cstdio>
+#include <unordered_map>
+
+#include <emscripten.h>
+#endif
+
 namespace sample {
+
+#ifdef __EMSCRIPTEN__
+namespace {
+
+struct PendingWebRequest {
+  std::weak_ptr<FileDialogs::Inbox> inbox;
+  DialogKind kind;
+};
+
+int next_request_id = 1;
+std::unordered_map<int, PendingWebRequest> web_requests;
+
+EM_JS(void, imfb_open_browser_file_picker, (int request_id, const char* accept,
+                                            const char* memfs_path), {
+  const acceptStr = UTF8ToString(accept);
+  const pathStr = UTF8ToString(memfs_path);
+  const input = document.createElement("input");
+  input.type = "file";
+  if (acceptStr.length > 0) {
+    input.accept = acceptStr;
+  }
+  input.style.display = "none";
+
+  let settled = false;
+  const finish = (path, err) => {
+    if (settled) return;
+    settled = true;
+    input.remove();
+    Module.ccall("imfb_dialog_complete", null, ["number", "string", "string"],
+                 [request_id, path, err]);
+  };
+
+  input.addEventListener("change", async () => {
+    const file = input.files && input.files[0];
+    if (!file) {
+      finish("", "");
+      return;
+    }
+    try {
+      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      try {
+        FS.mkdir("/tmp");
+      } catch (_e) {
+        // Already exists.
+      }
+      FS.writeFile(pathStr, bytes);
+      finish(pathStr, "");
+    } catch (e) {
+      finish("", String(e));
+    }
+  });
+
+  input.addEventListener("cancel", () => finish("", ""));
+  document.body.appendChild(input);
+  input.click();
+});
+
+EM_JS(void, imfb_download_memfs_file, (const char* memfs_path, const char* download_name), {
+  const pathStr = UTF8ToString(memfs_path);
+  const nameStr = UTF8ToString(download_name);
+  const bytes = FS.readFile(pathStr);
+  const blob = new Blob([bytes], { type: "application/octet-stream" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = nameStr;
+  anchor.style.display = "none";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+}  // namespace
+
+extern "C" EMSCRIPTEN_KEEPALIVE void imfb_dialog_complete(int request_id, const char* path,
+                                                          const char* error) {
+  const auto it = web_requests.find(request_id);
+  if (it == web_requests.end()) return;
+  const DialogKind kind = it->second.kind;
+  const auto inbox = it->second.inbox.lock();
+  web_requests.erase(it);
+  if (!inbox) return;
+
+  DialogResult result{kind, path ? path : "", error ? error : ""};
+  const std::lock_guard lock(inbox->mutex);
+  inbox->result = std::move(result);
+}
+
+FileDialogs::FileDialogs() : inbox_(std::make_shared<Inbox>()) {}
+
+void FileDialogs::show(DialogKind kind, SDL_Window* /*window*/) {
+  if (pending_) return;
+  pending_ = true;
+
+  if (kind == DialogKind::SaveSchema || kind == DialogKind::SaveData) {
+    const std::string path = kind == DialogKind::SaveSchema ? "/tmp/imfb_download_schema.bfbs"
+                                                            : "/tmp/imfb_download_data.bin";
+    const std::lock_guard lock(inbox_->mutex);
+    inbox_->result = DialogResult{kind, path, {}};
+    return;
+  }
+
+  const int request_id = next_request_id++;
+  const char* accept = kind == DialogKind::OpenSchema ? ".bfbs" : ".bin,*/*";
+  const std::string path = kind == DialogKind::OpenSchema
+                               ? "/tmp/imfb_upload_" + std::to_string(request_id) + ".bfbs"
+                               : "/tmp/imfb_upload_" + std::to_string(request_id) + ".bin";
+  web_requests.emplace(request_id, PendingWebRequest{inbox_, kind});
+  imfb_open_browser_file_picker(request_id, accept, path.c_str());
+}
+
+std::optional<DialogResult> FileDialogs::poll() {
+  std::optional<DialogResult> result;
+  {
+    const std::lock_guard lock(inbox_->mutex);
+    result.swap(inbox_->result);
+  }
+  if (result) pending_ = false;
+  return result;
+}
+
+void FileDialogs::after_open_read(const std::string& path) {
+  if (path.rfind("/tmp/imfb_upload_", 0) == 0) {
+    std::remove(path.c_str());
+  }
+}
+
+void FileDialogs::finish_save(DialogKind /*kind*/, const std::string& path,
+                              const std::string& suggested_name) {
+  imfb_download_memfs_file(path.c_str(), suggested_name.c_str());
+  std::remove(path.c_str());
+}
+
+#else
+
 namespace {
 
 // SDL reads the filters until the callback runs, so they need static storage.
@@ -47,6 +191,11 @@ std::optional<DialogResult> FileDialogs::poll() {
   return result;
 }
 
+void FileDialogs::after_open_read(const std::string& /*path*/) {}
+
+void FileDialogs::finish_save(DialogKind /*kind*/, const std::string& /*path*/,
+                              const std::string& /*suggested_name*/) {}
+
 void SDLCALL FileDialogs::on_answer(void* userdata, const char* const* files, int /*filter*/) {
   const std::unique_ptr<Request> request(static_cast<Request*>(userdata));
   DialogResult result{request->kind, {}, {}};
@@ -58,5 +207,7 @@ void SDLCALL FileDialogs::on_answer(void* userdata, const char* const* files, in
   const std::lock_guard lock(request->inbox->mutex);
   request->inbox->result = std::move(result);
 }
+
+#endif
 
 }  // namespace sample

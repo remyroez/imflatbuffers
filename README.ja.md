@@ -2,9 +2,9 @@
 
 [English (README.md)](./README.md)
 
-> **現在の状態: M1〜M3 実装済み（`0.1.0`）**  
-> **実装済み:** C++20 リフレクション編集コアライブラリ（`imflatbuffers`）、ホストテスト 26 ケース（`imfb_tests`）、ネイティブサンプル（[`samples/sdl3/`](./samples/sdl3/README.ja.md)）。  
-> **未実装:** M4（Emscripten / WebAssembly ビルド、ブラウザの `MEMFS` 入出力、CI、GitHub Pages 配信）。
+> **現在の状態: M1〜M4 実装済み（`0.1.0`）**  
+> **実装済み:** C++20 リフレクション編集コアライブラリ（`imflatbuffers`）、ホストテスト 26 ケース（`imfb_tests`）、ネイティブ／WebAssembly サンプル（[`samples/sdl3/`](./samples/sdl3/README.ja.md)）、および GitHub Actions CI / Pages 配信ワークフロー。  
+> **未完了:** GitHub Pages の実配信確認（ワークフロー push およびリポジトリ設定での Pages 有効化が必要）。
 
 ## 概要
 
@@ -105,13 +105,11 @@ nix develop -c ctest --test-dir build/sanitize --output-on-failure
 * **`flatc 25.12.19` における `INT64_MAX` 超の `ulong` 既定値:** FlatBuffers リフレクションスキーマの `default_integer` は符号付き 64 ビット（`int64_t`）で表現されるため、`flatc 25.12.19` で `INT64_MAX` を超える `ulong` の既定値を扱うことには制限があります。
 * **未検証事項:** Linux、Windows、`Release` ビルド、および Emscripten / WebAssembly ビルド（`nix develop .#web`）。
 
-## これから実装する Web デモ（M4 — 未実装）
+## Web デモと CI（M4）
 
-> Emscripten / WebAssembly 対応および GitHub Pages 配信は**未実装・未配信**です。
+`nix develop .#web` によるシングルスレッド Emscripten ビルドと、GitHub Actions ワークフロー（`.github/workflows/ci.yml` / `.github/workflows/pages.yml`）を備えています。Web ビルドとローカル確認手順は [`samples/sdl3/README.ja.md`](./samples/sdl3/README.ja.md)（[English](./samples/sdl3/README.md)）を参照してください。
 
-* **ブラウザ向けビルド（`nix develop .#web`）:** ネイティブと同じ依存タグを `cmake/imfb_dependencies.cmake` から利用し、GitHub Pages の COOP/COEP 制約に合わせて**シングルスレッド WebAssembly** として構築する計画です。
-* **ブラウザ入出力:** Emscripten のメモリ仮想ファイルシステム（`MEMFS`）を使い、ブラウザのファイル選択で読み込み、ダウンロードで書き出す計画です。
-* **予定する Web デモ URL:** `https://remyroez.github.io/imflatbuffers/`（**現在未配信**）。
+* **予定する Web デモ URL:** `https://remyroez.github.io/imflatbuffers/`（**push と GitHub Pages 設定後の実配信確認は未実施**）。
 
 ## 文書へのリンク
 

@@ -44,6 +44,7 @@ class App {
   FileDialogs dialogs_;
   std::optional<DialogKind> requested_dialog_;
   bool size_prefixed_ = false;  // Applies to the next file that is opened.
+  std::string active_schema_name_ = "demo";
   std::string message_;         // Last successful file operation.
   std::string error_;           // Last failed file operation or edit.
   std::string rebuild_error_;   // Set while a rebuild keeps failing.

@@ -58,3 +58,18 @@ foreach(imfb_fbs IN LISTS imfb_sample_schema_files)
     list(APPEND imfb_sample_bfbs_outputs "${imfb_bfbs}")
 endforeach()
 add_custom_target(imfb_sample_schemas ALL DEPENDS ${imfb_sample_bfbs_outputs})
+add_dependencies(imfb_sample imfb_sample_schemas)
+
+if(EMSCRIPTEN)
+    set_target_properties(imfb_sample PROPERTIES
+        OUTPUT_NAME "index"
+        SUFFIX ".html"
+        LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shell.html;${imfb_sample_bfbs_outputs}")
+    target_link_options(imfb_sample PRIVATE
+        "-sALLOW_MEMORY_GROWTH=1"
+        "-sFILESYSTEM=1"
+        "-sENVIRONMENT=web"
+        "-sEXPORTED_RUNTIME_METHODS=FS,UTF8ToString,ccall"
+        "--shell-file=${CMAKE_CURRENT_SOURCE_DIR}/shell.html"
+        "--preload-file=${imfb_sample_schema_out_dir}@/schemas")
+endif()

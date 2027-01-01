@@ -52,6 +52,14 @@ std::optional<std::vector<std::uint8_t>> read_file(const std::string& path) {
   return std::vector<std::uint8_t>(first, first + size);
 }
 
+std::string stem_name(const std::string& path) {
+  const std::size_t slash = path.find_last_of("/\\");
+  std::string base = slash == std::string::npos ? path : path.substr(slash + 1);
+  const std::size_t dot = base.find_last_of('.');
+  if (dot != std::string::npos && dot > 0) base.resize(dot);
+  return base.empty() ? "schema" : base;
+}
+
 void error_line(const std::string& text) {
   ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.4f, 0.4f, 1.0f));
   ImGui::TextWrapped("%s", text.c_str());
@@ -88,6 +96,7 @@ Result<void> App::create_demo_document() {
     return Result<void>::Failure(built.Error());
   }
   document_.emplace(std::move(created).Value());
+  active_schema_name_ = "demo";
   return Result<void>::Success();
 }
 
@@ -131,6 +140,42 @@ void App::draw_toolbar() {
   ImGui::SameLine();
   if (ImGui::Button("Save data...")) requested_dialog_ = DialogKind::SaveData;
   ImGui::EndDisabled();
+#ifdef __EMSCRIPTEN__
+  ImGui::SameLine();
+  ImGui::SetNextItemWidth(190.0f);
+  if (ImGui::BeginCombo("##sample_schema", "Load sample schema...")) {
+    struct SampleEntry {
+      const char* label;
+      const char* file;
+      const char* stem;
+    };
+    constexpr SampleEntry entries[] = {
+        {"demo.bfbs (Catalog)", "/schemas/demo.bfbs", "demo"},
+        {"scalars.bfbs (all widths)", "/schemas/scalars.bfbs", "scalars"},
+        {"notes.bfbs (required/deprecated)", "/schemas/notes.bfbs", "notes"},
+        {"settings.bfbs (no identifier)", "/schemas/settings.bfbs", "settings"},
+        {"unsupported_union.bfbs (error)", "/schemas/unsupported_union.bfbs", "unsupported_union"},
+    };
+    for (const auto& entry : entries) {
+      if (ImGui::Selectable(entry.label)) {
+        message_.clear();
+        error_.clear();
+        if (std::string(entry.stem) == "demo") {
+          if (const auto created = create_demo_document(); !created) {
+            error_ = describe("Open sample", created.Error());
+          } else {
+            rebuild_error_.clear();
+            message_ = "Loaded built-in demo.bfbs";
+          }
+        } else {
+          open_schema(entry.file);
+          if (error_.empty()) active_schema_name_ = entry.stem;
+        }
+      }
+    }
+    ImGui::EndCombo();
+  }
+#endif
   ImGui::SameLine();
   ImGui::Checkbox("Size-prefixed (next open)", &size_prefixed_);
 
@@ -187,15 +232,20 @@ void App::handle(const DialogResult& result) {
 
 void App::open_schema(const std::string& path) {
   const auto schema = read_file(path);
+  FileDialogs::after_open_read(path);
   if (!schema) {
     error_ = std::string("Open schema: ") + SDL_GetError();
     return;
   }
   replace_document(Document::CreateEmpty(*schema, load_options()), path);
+  if (error_.empty() && path.rfind("/tmp/imfb_upload_", 0) != 0) {
+    active_schema_name_ = stem_name(path);
+  }
 }
 
 void App::open_data(const std::string& path) {
   const auto data = read_file(path);
+  FileDialogs::after_open_read(path);
   if (!data) {
     error_ = std::string("Open data: ") + SDL_GetError();
     return;
@@ -234,7 +284,14 @@ void App::save(DialogKind kind, const std::string& path) {
     error_ = std::string("Save: ") + SDL_GetError();
     return;
   }
+  const std::string suggested =
+      active_schema_name_ + (kind == DialogKind::SaveSchema ? ".bfbs" : ".bin");
+  FileDialogs::finish_save(kind, path, suggested);
+#ifdef __EMSCRIPTEN__
+  message_ = "Downloaded " + suggested;
+#else
   message_ = "Saved " + path;
+#endif
 }
 
 ImFlatBuffers::LoadOptions App::load_options() const {

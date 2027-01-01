@@ -18,6 +18,13 @@
 * **M3（ネイティブ SDL3 サンプル）:**
   * `samples/sdl3/` に SDL3 メインコールバック（`SDL_MAIN_USE_CALLBACKS`）と `SDL_Renderer` + Dear ImGui SDL3 / `SDL_Renderer` バックエンドを用いた `imfb_sample` を追加した。ビルド時に埋め込んだ `demo.bfbs` から初期 `Catalog` バッファを構築し、フレーム末尾の自動再構築、`Rebuild` / `Revert`、およびメインスレッド専任 I/O の非同期 `SDL_ShowOpenFileDialog` / `SDL_ShowSaveFileDialog` を実装した。Debug および ASan+UBSan でのコンパイル・リンクを確認した。
 
+* **M4（Emscripten / WebAssembly・CI / GitHub Pages ワークフロー）:**
+  * `nix develop .#web`（Emscripten `6.0.9`）でシングルスレッド WebAssembly ビルド（COOP/COEP 不要、`index.html` / `index.js` / `index.wasm` / `index.data`）に対応した。
+  * `samples/sdl3/` に Emscripten 向け `MEMFS` 入出力（`<input type="file">` 読み込み・Blob ダウンロード）、5 つの確認用スキーマの `/schemas/` プリロードと切替コンボ、カスタム HTML シェル（`samples/sdl3/shell.html`）を追加した。
+  * `.github/workflows/ci.yml`（ネイティブ `debug` / `sanitize` + Web ビルド）および `.github/workflows/pages.yml`（GitHub Pages 配信）を追加した。
+  * `cmake/imfb_dependencies.cmake` で `EMSCRIPTEN` 時に `SDL_PTHREADS=OFF` とし、`CMakeLists.txt` で Web 時の `IMFB_ENABLE_SANITIZERS=ON` を拒否するようにした。
+  * `README.md` / `README.ja.md` / `samples/sdl3/README.md` / `samples/sdl3/README.ja.md` を更新した（GitHub Pages の実配信・CI 実行は push 後未確認）。
+
 ### Changed
 
 * 日英の `README.md` / `README.ja.md`、`docs/architecture.md`、`docs/roadmap.md` を M1〜M3 の実装済み事実に合わせて更新し、`deprecated` フィールドの再構築記述（`present` は写し `absent` は書かない）と既知の制限・未検証事項を明記した。
@@ -25,8 +32,8 @@
 ### Pending / Not Yet Implemented
 
 * `CMakePresets.json` の `IMFB_BUILD_TESTS` / `IMFB_BUILD_SAMPLE` を `ON` 化し、`debug` / `sanitize` プリセットで検証した。
-* M4（Emscripten / WebAssembly ビルド、`MEMFS` 入出力、CI、GitHub Pages 配信）は未実装。
-* GUI の手動操作、実 OS ファイルダイアログ、Linux / Windows / `Release` / Emscripten 環境は未検証。
+* GitHub Actions 上での CI 実行および GitHub Pages の実配信（`https://remyroez.github.io/imflatbuffers/`）は push 後未確認。
+* ブラウザでの `<input type="file">` / ダウンロード手動クリック、Linux / Windows / ネイティブ `Release` 環境は未検証。
 
 ## 0.1.0 — 2027-01-01
 

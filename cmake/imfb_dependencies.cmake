@@ -117,6 +117,10 @@ if(IMFB_BUILD_SAMPLE)
     set(SDL_TESTS OFF CACHE BOOL "" FORCE)
     set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
     set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
+    if(EMSCRIPTEN)
+        # Single-threaded WebAssembly for hosts without COOP/COEP headers.
+        set(SDL_PTHREADS OFF CACHE BOOL "" FORCE)
+    endif()
 
     FetchContent_Declare(SDL3
         GIT_REPOSITORY https://github.com/libsdl-org/SDL.git

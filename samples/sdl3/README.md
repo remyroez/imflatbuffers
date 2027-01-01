@@ -122,8 +122,27 @@ The sample defines `SDL_MAIN_USE_CALLBACKS 1` before `<SDL3/SDL_main.h>` and imp
 * At the end of `App::update()`, if `document_->IsDirty()` is true, `RebuildAndCommit()` runs automatically. Because edits commit on the same frame, `Revert` is normally disabled and becomes active only while a rebuild is failing.
 * When opening a schema with `(required)` fields, `Document::CreateEmpty()` succeeds with those fields absent. Before writing data in **Save data...**, the sample calls `Document::Rebuild()` to verify the buffer is reloadable and reports `RequiredField` rather than writing an invalid file.
 
+## WebAssembly (Emscripten) Build
+
+The sample also builds as **single-threaded WebAssembly** (no COOP/COEP headers required) using the same `cmake/imfb_dependencies.cmake` tags under `nix develop .#web`:
+
+```bash
+nix develop .#web -c emcmake cmake -S . -B build/web -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DIMFB_BUILD_TESTS=OFF -DIMFB_BUILD_SAMPLE=ON \
+  -DIMFB_WARNINGS_AS_ERRORS=ON -DIMFB_ENABLE_SANITIZERS=OFF
+nix develop .#web -c cmake --build build/web
+python3 -m http.server 8765 --bind 127.0.0.1 --directory build/web/samples/sdl3
+```
+
+* Uses `samples/sdl3/shell.html` and outputs `index.html`, `index.js`, `index.wasm` (~1.6 MB), and `index.data` (all 5 sample `.bfbs` schemas preloaded into `MEMFS` at `/schemas/`).
+* Adds a **Load sample schema...** dropdown to switch between `demo.bfbs`, `scalars.bfbs`, `notes.bfbs`, `settings.bfbs`, and `unsupported_union.bfbs`.
+* Uses a browser `<input type="file">` staged into `MEMFS` for **Open schema...** / **Open data...** and triggers a Blob download for **Save schema...** / **Save data...**.
+* CI and GitHub Pages workflows live in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) and [`.github/workflows/pages.yml`](../../.github/workflows/pages.yml).
+
 ## Scope and Platform Notes
 
-* **Verified on:** macOS (arm64, Nix Flake `default` shell) — build, ASan/UBSan build, interactive editing, and open/save across the bundled schemas.
-* **Not yet verified:** Linux, Windows, `Release` builds, and interactive inspection of `imfb_sample` on non-macOS backends.
-* **Not yet implemented (M4):** Emscripten / WebAssembly build, `MEMFS` file picker / download flow, and GitHub Pages hosting.
+* **Verified on:**
+  * macOS (arm64, Nix Flake `default` shell) — Debug / ASan+UBSan builds, interactive editing, and open/save across the bundled schemas.
+  * Emscripten `6.0.9` (`nix develop .#web`, single-threaded) — build, local browser rendering with `crossOriginIsolated === false`, preloaded schema switching (`notes.bfbs`, `unsupported_union.bfbs`), zero console errors.
+* **Not yet verified:** Linux, Windows, native `Release` builds, interactive browser `<input type="file">` / download clicks, CI execution on GitHub Actions, and live GitHub Pages hosting (`https://remyroez.github.io/imflatbuffers/`).

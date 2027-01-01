@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    name: Native (${{ matrix.preset }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug, sanitize]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: DeterminateSystems/nix-installer-action@v16
+
+      - uses: DeterminateSystems/magic-nix-cache-action@v8
+
+      - name: Configure (${{ matrix.preset }})
+        run: nix develop -c cmake --preset ${{ matrix.preset }}
+
+      - name: Build (${{ matrix.preset }})
+        run: nix develop -c cmake --build --preset ${{ matrix.preset }}
+
+      - name: Test (${{ matrix.preset }})
+        run: nix develop -c ctest --preset ${{ matrix.preset }}
+
+  web:
+    name: Web (Emscripten single-threaded)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: DeterminateSystems/nix-installer-action@v16
+
+      - uses: DeterminateSystems/magic-nix-cache-action@v8
+
+      - name: Configure Web
+        run: >
+          nix develop .#web -c emcmake cmake -S . -B build/web -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DIMFB_BUILD_TESTS=OFF
+          -DIMFB_BUILD_SAMPLE=ON
+          -DIMFB_WARNINGS_AS_ERRORS=ON
+          -DIMFB_ENABLE_SANITIZERS=OFF
+
+      - name: Build Web
+        run: nix develop .#web -c cmake --build build/web
+
+      - name: Verify Web artifacts
+        run: |
+          test -f build/web/samples/sdl3/index.html
+          test -f build/web/samples/sdl3/index.js
+          test -f build/web/samples/sdl3/index.wasm
+          test -f build/web/samples/sdl3/index.data

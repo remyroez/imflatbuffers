@@ -122,8 +122,27 @@ nix develop -c cmake --build build/sample-sanitize
 * `App::update()` の末尾で `document_->IsDirty()` なら自動的に `RebuildAndCommit()` を実行します。通常は同じフレーム内でコミットされるため、`Revert` は再構築が失敗している間だけ有効になります。
 * `(required)` フィールドを持つスキーマで `Document::CreateEmpty()` を呼ぶと欠落状態のまま文書が生成されるため、**Save data...** では書き込み前に `Document::Rebuild()` で再読み込み可能性を検証し、不正なファイルの保存を防ぎます。
 
+## WebAssembly（Emscripten）ビルド
+
+`nix develop .#web` で、ネイティブと同じ `cmake/imfb_dependencies.cmake` のタグを使い、**シングルスレッド WebAssembly**（COOP/COEP ヘッダ不要）としてビルドできます。
+
+```bash
+nix develop .#web -c emcmake cmake -S . -B build/web -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DIMFB_BUILD_TESTS=OFF -DIMFB_BUILD_SAMPLE=ON \
+  -DIMFB_WARNINGS_AS_ERRORS=ON -DIMFB_ENABLE_SANITIZERS=OFF
+nix develop .#web -c cmake --build build/web
+python3 -m http.server 8765 --bind 127.0.0.1 --directory build/web/samples/sdl3
+```
+
+* `samples/sdl3/shell.html` を使い、`index.html`、`index.js`、`index.wasm`（約 1.6 MB）、`index.data`（5 つの確認用 `.bfbs` を `MEMFS` の `/schemas/` へプリロード）を生成します。
+* **Load sample schema...** ドロップダウンで `demo.bfbs` / `scalars.bfbs` / `notes.bfbs` / `settings.bfbs` / `unsupported_union.bfbs` を即切り替えられます。
+* **Open schema...** / **Open data...** は `<input type="file">` 経由で `MEMFS` へ取り込み、**Save schema...** / **Save data...** は Blob ダウンロードで書き出します。
+* CI および GitHub Pages 配信ワークフローは [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) と [`.github/workflows/pages.yml`](../../.github/workflows/pages.yml) にあります。
+
 ## 検証状況と今後の範囲
 
-* **確認済み:** macOS（arm64、Nix Flake `default` シェル）— Debug / ASan+UBSan ビルド、対話編集、同梱スキーマ・データの Open / Save 動作確認。
-* **未確認:** Linux、Windows、`Release` ビルド、macOS 以外のバックエンドでの GUI 動作確認。
-* **未実装（M4）:** Emscripten / WebAssembly ビルド、`MEMFS` とファイル選択・ダウンロード連携、GitHub Pages 配信。
+* **確認済み:**
+  * macOS（arm64、Nix Flake `default` シェル）— Debug / ASan+UBSan ビルド、対話編集、同梱スキーマ・データの Open / Save 動作確認。
+  * Emscripten `6.0.9`（`nix develop .#web`、シングルスレッド）— ビルド、`crossOriginIsolated === false` 環境でのブラウザ描画、プリロードスキーマ切替（`notes.bfbs`、`unsupported_union.bfbs`）、コンソールエラー 0 件。
+* **未確認:** Linux、Windows、ネイティブ `Release` ビルド、ブラウザの `<input type="file">` / ダウンロードの手動クリック、GitHub Actions 上での CI 実行、および GitHub Pages の実配信（`https://remyroez.github.io/imflatbuffers/`）。

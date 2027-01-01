@@ -65,6 +65,9 @@ if(TARGET imfb_sample)
 endif()
 
 if(IMFB_ENABLE_SANITIZERS)
+    if(EMSCRIPTEN)
+        message(FATAL_ERROR "IMFB_ENABLE_SANITIZERS is only supported on native host builds.")
+    endif()
     # Without no-recover, UBSan prints a report and the process still exits 0.
     foreach(target IN ITEMS flatbuffers imflatbuffers imfb_tests imfb_sample)
         if(TARGET ${target})
