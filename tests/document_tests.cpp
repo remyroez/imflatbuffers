@@ -1,6 +1,7 @@
 #include "imflatbuffers/document.hpp"
 
 #include <flatbuffers/flatbuffers.h>
+#include <flatbuffers/reflection.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -352,6 +353,113 @@ void bad_offset() {
   EXPECT_ERROR(Document::load(bfbs, buffer.bytes, {}), InvalidBuffer);
 }
 
+// A single sparse field exercises the last vtable slot without declaring
+// thousands of unrelated fields. The slot itself needs two more bytes.
+Bytes sparse_schema(std::uint16_t id, std::uint16_t offset) {
+  flatbuffers::FlatBufferBuilder builder;
+  const auto type = reflection::CreateType(builder, reflection::Int);
+  const auto field = reflection::CreateField(builder, builder.CreateString("last"), type, id, offset);
+  const auto fields = builder.CreateVector({field});
+  const auto root = reflection::CreateObject(builder, builder.CreateString("Sparse"), fields);
+  const auto objects = builder.CreateVector({root});
+  const auto enums = builder.CreateVector<flatbuffers::Offset<reflection::Enum>>({});
+  reflection::FinishSchemaBuffer(builder, reflection::CreateSchema(builder, objects, enums, 0, 0, root));
+  return {builder.GetBufferPointer(), builder.GetBufferPointer() + builder.GetSize()};
+}
+
+void vtable_offset_limit() {
+  const auto valid = sparse_schema(32764, 65532);
+  auto doc = OK(Document::create_empty(valid, {}));
+  OK(doc.set_int("last", 73));
+  const auto loaded = roundtrip(doc);
+  CHECK(OK(loaded.presence("last")) == Present);
+  CHECK(OK(loaded.get_int("last")) == 73);
+
+  const auto oversized = sparse_schema(32765, 65534);
+  EXPECT_ERROR(Document::create_empty(oversized, {}), InvalidSchema);
+  EXPECT_ERROR(Document::load(oversized, loaded.baseline_bytes(), {}), InvalidSchema);
+}
+
+void table_count_limit() {
+  constexpr std::size_t limit = 1'000'000;
+  Buffer baseline;
+  {
+    // Count the root as one table. Release the large tree before decoding it.
+    auto doc = empty("coverage");
+    OK(doc.vector_resize("entries", limit - 1));
+    baseline = OK(doc.rebuild());
+  }
+  auto loaded = OK(Document::load(schema("coverage"), baseline.bytes, {}));
+  CHECK(OK(loaded.vector_size("entries")) == limit - 1);
+  CHECK(!loaded.dirty());
+  OK(loaded.vector_resize("entries", limit));
+  CHECK(loaded.dirty());
+  CHECK(std::ranges::equal(loaded.baseline_bytes(), baseline.bytes));
+  EXPECT_ERROR(loaded.rebuild(), OutOfRange);
+  CHECK(loaded.dirty());
+  CHECK(std::ranges::equal(loaded.baseline_bytes(), baseline.bytes));
+  EXPECT_ERROR(loaded.rebuild_and_commit(), OutOfRange);
+  CHECK(loaded.dirty());
+  CHECK(std::ranges::equal(loaded.baseline_bytes(), baseline.bytes));
+  CHECK(OK(loaded.vector_size("entries")) == limit);
+}
+
+void non_root_bad_offsets() {
+  const auto bfbs = schema("coverage");
+  const auto* fields = reflection::GetSchema(bfbs.data())->root_table()->fields();
+  const auto field = [&](const char* name) -> const reflection::Field& {
+    const auto* found = fields->LookupByKey(name);
+    CHECK(found);
+    return *found;
+  };
+
+  for (bool prefixed : {false, true}) {
+    const LoadOptions options{.size_prefixed = prefixed};
+    auto doc = OK(Document::create_empty(bfbs, options));
+    OK(doc.set_string("title", "title"));
+    OK(doc.vector_resize("ints", 2));
+    OK(doc.vector_resize("tags", 1));
+    OK(doc.set_string("tags[0]", "tag"));
+    OK(doc.vector_resize("entries", 1));
+    OK(doc.vector_resize("next.ints", 1));
+    const auto valid = roundtrip(doc);
+    const auto bytes = valid.baseline_bytes();
+    const auto* root = prefixed ? flatbuffers::GetAnySizePrefixedRoot(bytes.data())
+                                : flatbuffers::GetAnyRoot(bytes.data());
+    const auto* next = flatbuffers::GetFieldT(*root, field("next"));
+    const auto* tags = flatbuffers::GetFieldAnyV(*root, field("tags"));
+    const auto* entries = flatbuffers::GetFieldAnyV(*root, field("entries"));
+    CHECK(next && tags && tags->size() == 1 && entries && entries->size() == 1);
+
+    // Resolve all addresses on the valid buffer. Corrupt only a fresh copy.
+    const auto check = [&](const char* path, const std::uint8_t* slot) {
+      CHECK(slot);
+      const auto position = static_cast<std::size_t>(slot - bytes.data());
+      CHECK(position + sizeof(flatbuffers::uoffset_t) <= bytes.size());
+      const auto length = static_cast<flatbuffers::uoffset_t>(bytes.size());
+      const auto to_end = static_cast<flatbuffers::uoffset_t>(bytes.size() - position);
+      const flatbuffers::uoffset_t offsets[] = {
+          0, 0x7ffffffc, 0x80000000, 0xfffffffc, length, to_end, to_end - 1};
+      for (auto offset : offsets) {
+        Bytes copy(bytes.begin(), bytes.end());
+        flatbuffers::WriteScalar(copy.data() + position, offset);
+        const auto context = std::string(prefixed ? "prefixed " : "plain ") + path +
+                             " offset " + std::to_string(offset);
+        expect_error(Document::load(bfbs, copy, options), ErrorCode::InvalidBuffer,
+                     context.c_str(), __LINE__);
+      }
+    };
+    check("title", root->GetAddressOf(field("title").offset()));
+    check("ints", root->GetAddressOf(field("ints").offset()));
+    check("tags", root->GetAddressOf(field("tags").offset()));
+    check("tags[0]", tags->Data());
+    check("entries", root->GetAddressOf(field("entries").offset()));
+    check("entries[0]", entries->Data());
+    check("next", root->GetAddressOf(field("next").offset()));
+    check("next.ints", next->GetAddressOf(field("ints").offset()));
+  }
+}
+
 // Construct data independently of Document so the depth limit can be exceeded.
 // Coverage.next is the first field (vtable offset 4). A single empty table
 // without an identifier is also valid input for each unsupported schema.
@@ -512,6 +620,9 @@ constexpr Test tests[] = {
     TEST(invalid_inputs),
     TEST(invalid_paths),
     TEST(inline_vectors),
+    TEST(vtable_offset_limit),
+    TEST(table_count_limit),
+    TEST(non_root_bad_offsets),
 };
 
 }  // namespace
