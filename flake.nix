@@ -26,10 +26,10 @@
             git
             flatbuffers
             sdl3
-          ] ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
+          ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
             wayland-scanner
           ];
-          buildInputs = pkgs.lib.optionals pkgs.stdenv.isLinux (with pkgs; [
+          buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (with pkgs; [
             libx11
             libxext
             libxrandr
@@ -37,6 +37,7 @@
             libxi
             libxfixes
             libxscrnsaver
+            libxtst
             libxkbcommon
             wayland
             wayland-protocols
