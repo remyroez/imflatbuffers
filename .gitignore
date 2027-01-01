@@ -1,0 +1,26 @@
+# Build outputs
+build/
+out/
+cmake-build-*/
+dist/
+
+# IDE and LSP artifacts
+compile_commands.json
+.cache/
+.vscode/
+.idea/
+
+# Nix / direnv / mise local artifacts
+result
+result-*
+.direnv/
+.envrc.local
+mise.local.toml
+
+# Generated reflection schemas are build outputs.
+# schemas/*.fbs stays in git. Do not commit ad-hoc .bfbs next to it.
+*.bfbs
+
+# OS files
+.DS_Store
+Thumbs.db

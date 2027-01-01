@@ -1,0 +1,41 @@
+{
+  description = "ImFlatBuffers C++20 development environment";
+
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+
+  # Nixpkgs 26.11 dropped Intel macOS support.
+  inputs.intelDarwin.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
+
+  outputs = { nixpkgs, intelDarwin, ... }: {
+    devShells = nixpkgs.lib.genAttrs [
+      "aarch64-darwin"
+      "x86_64-darwin"
+      "aarch64-linux"
+      "x86_64-linux"
+    ] (system:
+      let
+        source = if system == "x86_64-darwin" then intelDarwin else nixpkgs;
+        pkgs = source.legacyPackages.${system};
+      in {
+        default = pkgs.mkShell {
+          hardeningDisable = [ "fortify" ];
+          nativeBuildInputs = with pkgs; [
+            cmake
+            ninja
+            pkg-config
+            flatbuffers
+            sdl3
+          ];
+        };
+        web = pkgs.mkShell {
+          nativeBuildInputs = with pkgs; [
+            emscripten
+            cmake
+            ninja
+            python3
+            flatbuffers
+          ];
+        };
+      });
+  };
+}

@@ -1,0 +1,29 @@
+namespace imfb.demo;
+
+enum ItemKind : ubyte { None = 0, Tool = 1, Note = 2, Group = 3 }
+
+struct Vec2 {
+  x: float;
+  y: float;
+}
+
+table Item {
+  id: uint;
+  name: string;
+  kind: ItemKind = None;
+  enabled: bool = true;
+  quantity: int = 1;
+  score: float;
+  position: Vec2;
+  tags: [string];
+  children: [Item];
+}
+
+table Catalog {
+  title: string;
+  revision: uint = 0;
+  items: [Item];
+}
+
+root_type Catalog;
+file_identifier "IMFB";
