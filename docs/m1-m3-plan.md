@@ -1,8 +1,13 @@
-# ImFlatBuffers — M1〜M3 実装契約
+# ImFlatBuffers — M1〜M3 実装契約（歴史的アーカイブ / Historical Archive）
 
 [日本語](#日本語) | [English](#english)
 
-> **状態 / Status:** 設計のみを固定した。2027-01-01 時点でコア、テスト、SDL3 サンプルは未実装。このファイルは [`docs/decisions.md`](./decisions.md) の下位契約である。矛盾したら `docs/decisions.md` を正とする。リーダー以外はこのファイルを編集しない。
+> **歴史的記録 / Historical Archive (Superseded 2027-01-02):**  
+> この文書は 2027-01-01 時点の M1〜M3 初期設計ロックを経緯保存のためそのまま残したアーカイブです。現行の公開 API（単一ヘッダ `include/imflatbuffers.h`・`namespace ImFlatBuffers`・PascalCase・無変更編集の dirty 抑止・`T Value() &&`）、M4（Emscripten / 統合 CI / Pages）、および `FetchContent` のコミット SHA 固定によって置き換えられています。**現行仕様の正は [`include/imflatbuffers.h`](../include/imflatbuffers.h)、[`docs/decisions.md`](./decisions.md)、および [`docs/architecture.md`](./architecture.md) を参照してください。**
+>
+> This document is preserved as a historical archive of the 2027-01-01 M1–M3 design lock. It has been superseded by the implemented single-header `ImFlatBuffers` API (`include/imflatbuffers.h`), PascalCase naming, no-op dirty suppression, `T Value() &&`, M4 Web/CI/Pages, and commit-SHA `FetchContent` pinning. **Refer to [`include/imflatbuffers.h`](../include/imflatbuffers.h), [`docs/decisions.md`](./decisions.md), and [`docs/architecture.md`](./architecture.md) as the current source of truth.**
+
+> **状態 / Status (2027-01-01 当時の注記):** 設計のみを固定した。2027-01-01 時点でコア、テスト、SDL3 サンプルは未実装。このファイルは [`docs/decisions.md`](./decisions.md) の下位契約である。矛盾したら `docs/decisions.md` を正とする。リーダー以外はこのファイルを編集しない。
 >
 > Design lock only. The core, tests, and SDL3 sample are not implemented. This file is subordinate to [`docs/decisions.md`](./decisions.md). Only the leader edits it.
 

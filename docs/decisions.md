@@ -1,173 +1,134 @@
 # ImFlatBuffers — 確定事項
 
-English summary follows the Japanese section. This file is the leader's locked brief. Narrative documents must follow it and must not describe unimplemented code as if it already exists.
+English summary follows the Japanese section. This file is the project's locked decisions record. Narrative documents must follow it, and the authoritative public API contract is [`include/imflatbuffers.h`](../include/imflatbuffers.h).
 
-Where this file and `docs/m1-m3-plan.md` disagree, this file wins. The plan file is the normative M1–M3 contract for API signatures, CMake pins, worker ownership, and verification commands.
-
-最終更新: 2027-01-01（M1〜M3 の設計を固定。実装はまだ無い）
+最終更新: 2027-01-02（M1〜M4 および監査レポート `2027-01-02` の P1 対応を反映。`0.1.0` 開発中・タグ未付与）
 
 ## 状態
 
-準備ツリーのままである。リフレクション編集ライブラリ、テスト、SDL3 サンプル、Emscripten ビルド、GitHub Pages への配信は未実装。現在ビルドできるのは C++20 のインターフェースライブラリと `imflatbuffers::version_string()` だけである。
+M1〜M4（C++20 リフレクション編集コアライブラリ、36 ケースのホストテスト、ネイティブ／WebAssembly SDL3 サンプル、統合 CI および GitHub Pages 配信）と、監査レポート（2027-01-02）の P1 項目（無変更編集の dirty 抑止、一時 `Result::Value()` の UB 修正、最小ヘッドレス `Draw()` テスト、`FetchContent` コミット SHA 固定、Pages ライセンス同梱、`SECURITY.md`、文書一本化）を実装・検証済みである。
 
-この更新は M1〜M3 の設計確定であり、ソースと CMake は変えていない。`IMFB_BUILD_TESTS=ON` と `IMFB_BUILD_SAMPLE=ON` は、今も CMake がエラーにする。
+公開 API の正は [`include/imflatbuffers.h`](../include/imflatbuffers.h) である。初期の設計契約である [`docs/m1-m3-plan.md`](./m1-m3-plan.md) は 2027-01-01 時点の歴史的記録としてアーカイブ扱いとする。
 
 ## プロダクト
 
-ImFlatBuffers は、FlatBuffers のバイナリスキーマとデータバッファから ImGui の編集 UI を実行時に組み立て、編集結果を新しい FlatBuffer として書き戻す C++20 ライブラリである。
+ImFlatBuffers は、FlatBuffers のバイナリスキーマ（`.bfbs`）とデータバッファから Dear ImGui の編集 UI を実行時に組み立て、編集結果を新しい FlatBuffer として書き戻す C++20 ライブラリ（およびネイティブ／WebAssembly の SDL3 サンプル）である。
 
 公開リポジトリ: `remyroez/imflatbuffers`  
 配置: `/Volumes/Workspace/repos/github.com/remyroez/imflatbuffers`  
-予定するデモ URL: `https://remyroez.github.io/imflatbuffers/`
+公開 Web デモ URL: `https://remyroez.github.io/imflatbuffers/`
 
 ## オーナー確認済みの決定
 
-1. 自作コードのライセンスは MIT。FlatBuffers は Apache-2.0、ImGui は MIT、SDL は zlib のまま依存として分離し、それらのソースをこのライセンスへ書き換えない。
-2. 編集はリフレクション情報をもとに新しいバッファを構築する。文字列や vector のその場延長はしない。
-3. ライブラリがスキーマを受け取る正は実行時のバイナリスキーマ（`.bfbs`）とデータバッファ。サンプルの `schemas/demo.fbs` はビルド時に `flatc` で `.bfbs` にする。未知のスキーマを開くためにライブラリの再コンパイルは要らない。
-4. 利用者向け文書は日英併記。英語は `README.md`、日本語は `README.ja.md`。
-5. **到達範囲（2027-01-01）:** M1〜M3。コアライブラリ、ホストテスト、ネイティブ SDL3 サンプル。Emscripten / GitHub Pages（M4）は今回の実装スコープ外。CMake の依存取得は、後の M4 がホストと同じタグを FetchContent できる形に分ける。
-6. **依存とテスト:** FlatBuffers、Dear ImGui、SDL3 は FetchContent の固定タグで取る。テストランナーは gtest / Catch2 / doctest を使わない自前の C++20 ランナーとする。
-7. **SDL3 サンプルの初期データとファイル入出力:** 起動時に `schemas/demo.fbs`（`Catalog` / `Item`、`file_identifier "IMFB"`）から作った初期バッファをメモリ上に置き、すぐ編集できる。`.bfbs` とデータバッファの読み書きは SDL3 標準ファイルダイアログ（`SDL_ShowOpenFileDialog` / `SDL_ShowSaveFileDialog`）で行う。
-8. **統合と push:** 実装は各 worktree にコミットしてよい。`main` への統合と `origin` への push は、その直前にオーナーが確認するまで禁止。
-9. **再構築:** 編集があったフレームの末尾で自動再構築する。dirty 表示と手動 Rebuild ボタンも置く。インプレース延長は禁止し、毎回 `flatbuffers::FlatBufferBuilder` で新しいバッファを作る。
-10. **未設定とデフォルト:** absent とデフォルト値を表示上区別する。`table` / `string` / `vector` は設定とクリアができる。`deprecated` フィールドは表示のみで、編集できない。
-11. **後回し（変更しない）:** `union`、`union` の `vector`、FlexBuffers、ImGui のドッキング、マルチビューポート。
-12. 統合済みの `docs-initial` worktree はオーケストレーターが削除済み。再作成しない。
+1. 自作コードのライセンスは MIT。FlatBuffers は Apache-2.0、Dear ImGui は MIT、SDL は zlib（同梱 `yuv2rgb` は BSD 3-Clause）のまま依存として分離し、それらのソースをこのライセンスへ書き換えない。Web / Pages のバイナリ配布では `THIRD_PARTY_LICENSES.txt` をビルド時自動生成して同梱する（自作、FlatBuffers、Dear ImGui、埋め込みフォント ProggyClean / ProggyForever、SDL、`yuv2rgb`、Emscripten ランタイム、musl libc）。
+2. 編集はリフレクション情報をもとに新しいバッファを構築する。文字列や vector のその場延長はしない。共有テーブルはデコード時に独立編集できる木へ展開する。
+3. ライブラリがスキーマを受け取る正は実行時のバイナリスキーマ（`.bfbs`）とデータバッファ。サンプルの `schemas/*.fbs` はビルド時に `flatc` で `.bfbs` にする。未知のスキーマを開くためにライブラリの再コンパイルは要らない。
+4. 利用者向け文書は日英併記。英語は `README.md`、日本語は `README.ja.md`（サンプル側も `samples/sdl3/README.md` / `README.ja.md`）。
+5. **到達範囲:** M1〜M4（コアライブラリ、36 ケースのホストテスト、ネイティブ／Emscripten シングルスレッド SDL3 サンプル、統合 GitHub Actions CI、GitHub Pages 配信）および 2027-01-02 監査 P1 を実装済み。バージョン番号は `0.1.0` のまま維持し、Git タグ付けは次フェーズ（`DrawResult` 整理およびコア／ImGui ターゲット分離）の完了後に行う。
+6. **依存とテスト（2027-01-02 更新）:** FlatBuffers、Dear ImGui、SDL3 は `cmake/imfb_dependencies.cmake` で `FetchContent` により**確認済みコミット SHA で固定**取得する（`GIT_SHALLOW` は使わない）。テストランナーは gtest / Catch2 / doctest を使わない自前の C++20 ランナー（`imfb_tests`）とする。
+7. **SDL3 サンプルの初期データとファイル入出力:** 起動時に `schemas/demo.fbs`（`Catalog` / `Item`、`file_identifier "IMFB"`）から作った初期バッファをメモリ上に置き、すぐ編集できる。ネイティブは SDL3 標準非同期ファイルダイアログ（`SDL_ShowOpenFileDialog` / `SDL_ShowSaveFileDialog`）、Web は `<input type="file">` 経由の `MEMFS` 読込と Blob ダウンロード（誤選択ガード上限 16 MiB）で行う。
+8. **統合と push:** ワーカーは作業ブランチ／worktree にコミットし、`main` への統合と `origin` への push はオーナー確認の上で行う（2027-01-02 に PR/ブランチでの CI 先行確認を承認済み）。
+9. **再構築:** サンプルでは編集があったフレームの末尾で自動再構築（`RebuildAndCommit()`）する。dirty 表示と手動 Rebuild / Revert ボタンを置く。インプレース延長は禁止し、毎回新しい `flatbuffers::FlatBufferBuilder` でバッファを作る。
+10. **未設定とデフォルト:** absent とデフォルト値を表示上区別する。`table` / `string` / `vector` は設定とクリアができる。`deprecated` フィールドは読み取り専用表示とし、再構築時は `present` な値をそのまま写し、`absent` は書かない。無変更操作（absent への `Clear`、present への `SetPresent`、格納バイト同一の setter、同長 `VectorResize`、同一添字 `VectorSwap`）は `IsDirty()` を立てない。
+11. **後回し（初期スコープ対象外）:** `union`、`union` の `vector`、固定長 `array`、64 ビットオフセット / `Vector64`、FlexBuffers、Dear ImGui のドッキング、マルチビューポート、共有文字列の展開サイズ上限（現段階は開発者・デモ用の信頼済み入力前提）、`DrawResult` 拡張、コア／ImGui ターゲット分離と `install()`。
+12. 脆弱性報告窓口として GitHub Private Vulnerability Reporting を有効化し、`SECURITY.md` に掲載する。
 
-## リーダーが固定した範囲
+## 技術・構成の確定事項
 
 ### 言語と構成
 
-* ライブラリもサンプルも C++20。`CMAKE_CXX_EXTENSIONS` は OFF。
-* ウィンドウ、イベントループ、ファイルダイアログはサンプルだけが持つ。`include/imflatbuffers/` と `src/` は SDL を include しない。
-* ネイティブ開発環境は Nix Flake（`direnv` の `use flake`、または `nix develop`）。ホストの Homebrew へ開発ライブラリを入れない。
-* Web 用ツールチェーンは `nix develop .#web`（Emscripten）。M4 まで wasm 用のビルドは足さない。依存タグはホストと wasm で同じにする余地を `cmake/imfb_dependencies.cmake` に残す。Nix のネイティブ `sdl3` をリンクしない。リンクする SDL は FetchContent の成果物だけである。
-* 依存ソースは vendoring しない。FetchContent の展開先に上流の LICENSE を残し、リポジトリの MIT へ混ぜない。
+* ライブラリ・テスト・サンプルはいずれも標準 C++20（`CMAKE_CXX_EXTENSIONS OFF`）。
+* ウィンドウ、イベントループ、ファイルダイアログは `samples/sdl3/` だけが持つ。`include/imflatbuffers.h` と `src/` は SDL を include しない。
+* ネイティブ開発環境は Nix Flake（[`flake.nix`](../flake.nix)、`direnv` の `use flake` または `nix develop`）。`default` シェルに `cmake`、`ninja`、`pkg-config`、`git`、`flatbuffers`（`flatc` 用）、`sdl3`（バージョン照合用）、`gitleaks` を含め、Linux では X11 / `libxcb`（SDL3 Vulkan X11 用）/ Wayland / `libGL` を揃える。任意依存（`alsa-lib`、`libdecor`、`dbus`、`libudev`）は未検証経路を増やさないため追加しない。`hardeningDisable = [ "fortify" ]` はコメントで理由未確認を明記し、将来 Linux 実測で再評価する。
+* Web 用ツールチェーンは `nix develop .#web`（Emscripten `6.0.9`、`cmake`、`ninja`、`git`、`python3`、`flatbuffers`）。Emscripten の `binaryen 133 vs 132` 警告はツールチェーン由来として許容し、パッケージ上書きはしない。
+* Nix のネイティブ `sdl3` や `flatbuffers` ライブラリはリンクしない。リンクするのは `FetchContent` の成果物だけである。依存ソースは vendoring せず、展開先の上流 LICENSE を維持する。
 
 ### ディレクトリ
 
 | パス | 役割 |
 | :--- | :--- |
-| `include/imflatbuffers/` | 公開ヘッダ。名前空間は `imflatbuffers` |
-| `src/` | ライブラリ実装。SDL を含めない |
-| `samples/sdl3/` | SDL3 メインコールバックのネイティブサンプル |
-| `schemas/demo.fbs` | サンプル用スキーマ。識別子は `IMFB`。M1〜M3 では変更しない |
-| `tests/` | ホスト上のラウンドトリップテストと、網羅用スキーマ |
-| `docs/decisions.md` | この決定記録。結果を変えるにはリーダーの更新が要る |
-| `docs/m1-m3-plan.md` | M1〜M3 の API・CMake・所有権・検証コマンド。リーダー以外は変えない |
-| `cmake/imfb_dependencies.cmake` | FetchContent のピン。コア担当が追加する |
+| `include/imflatbuffers.h` | 単一公開ヘッダ（名前空間 `ImFlatBuffers`、ImGui 準拠命名、PIMPL） |
+| `src/` | ライブラリ実装（`schema_model.cpp`, `codec.cpp`, `document.cpp`, `editor.cpp`）。SDL 非依存 |
+| `samples/sdl3/` | SDL3 メインコールバックのネイティブ／Emscripten サンプル、`collect_licenses.cmake`、`shell.html` |
+| `schemas/` | `demo.fbs`（契約スキーマ `IMFB`）および確認用スキーマ群（`scalars`, `notes`, `settings`, `unsupported_union`） |
+| `tests/` | 自前 C++20 ホストテスト `imfb_tests`（36 ケース、ヘッドレス `Draw()` 含む）とテスト用スキーマ |
+| `cmake/imfb_dependencies.cmake` | `flatc 25.12.19` 検証、macOS Nix `git` 回避、コミット SHA 固定の `FetchContent` |
+| `.github/workflows/ci.yml` | 統合 CI（Linux `debug`/`sanitize`/`release`、Web シングルスレッド、`gitleaks`、条件付き `Deploy to GitHub Pages`） |
+| `SECURITY.md` | 脆弱性報告方針（GitHub Private Vulnerability Reporting） |
+| `docs/decisions.md` | 本ファイル（現行確定事項） |
+| `docs/m1-m3-plan.md` | 2027-01-01 時点の M1〜M3 設計契約（歴史的アーカイブ） |
 
 ### 初期バージョンで扱う型
 
-扱う: bool、8〜64 ビットの符号付き・符号なし整数、float、double、enum、string、struct、table、それらの vector、table の入れ子、デフォルト値、ファイル識別子、サイズ接頭辞の有無。
+扱う: `bool`、8〜64 ビットの符号付き・符号なし整数、`float`、`double`、`enum`、optional スカラー（`= null`）、`string`、`struct`、`table`、それらの `vector`、`table` の入れ子（深度 64 まで）、デフォルト値、`(required)`、`file_identifier`、サイズ接頭辞の有無。
 
-後回し: union、union の vector、FlexBuffers、固定長 array、ImGui のマルチビューポート、ドッキング。スキーマに union / union の vector / 固定長 array が含まれるときは `load` / `create_empty` が `ErrorCode::UnsupportedType` で失敗する。部分的には開かない。
+後回し・拒否: `union`、`union` の `vector`、固定長 `array`、64 ビットオフセット / `Vector64`（スキーマに含まれる場合は `Document::Load` / `CreateEmpty` が `ImFbErrorCode_UnsupportedType` で全体拒否する）、FlexBuffers、Dear ImGui のマルチビューポート・ドッキング。
 
-`deprecated` フィールドは読み取り専用で表示する。再構築では、入力に存在した deprecated 値を変えずに写す。存在しなかった deprecated は書かない。UI から設定・クリア・変更はできない。
+`deprecated` フィールドは読み取り専用で表示する。再構築では、入力に存在した `deprecated` 値を変えずに写す。存在しなかった `deprecated` は書かない。UI・API から設定・クリア・変更はできない（`ImFbErrorCode_ReadOnly`）。
 
-`schemas/demo.fbs` の `Catalog` / `Item` が、上記のうち union を除く経路をサンプルで見せる契約データである。題材をゲーム固有の世界設定へ広げない。demo に無い整数幅、double、deprecated、サイズ接頭辞、不正バッファは `tests/` が担う。
+### FetchContent の固定コミット SHA
 
-### サンプルと Web
+2027-01-01 に `git ls-remote --tags` で存在・剥がしコミットを確認し、2027-01-02 に `cmake/imfb_dependencies.cmake` をコミット SHA 固定（`GIT_SHALLOW` なし）へ移行した。
 
-* サンプルは SDL3 のメインコールバック（`SDL_MAIN_USE_CALLBACKS`、`SDL_AppInit`、`SDL_AppIterate`、`SDL_AppEvent`、`SDL_AppQuit`）で書く。ブロックするメインループは書かない。
-* 描画は SDL3 の `SDL_Renderer` と、Dear ImGui `v1.93.1` の `backends/imgui_impl_sdl3.h` および `backends/imgui_impl_sdlrenderer3.h` を使う。次の宣言は 2027-01-01 にそのタグのヘッダで確認済みである。`ImGui_ImplSDL3_InitForSDLRenderer(SDL_Window*, SDL_Renderer*)`、`ImGui_ImplSDL3_ProcessEvent(const SDL_Event*)`、`ImGui_ImplSDL3_NewFrame`、`ImGui_ImplSDL3_Shutdown`、`ImGui_ImplSDLRenderer3_Init(SDL_Renderer*)`、`ImGui_ImplSDLRenderer3_NewFrame`、`ImGui_ImplSDLRenderer3_RenderDrawData(ImDrawData*, SDL_Renderer*)`、`ImGui_ImplSDLRenderer3_Shutdown`。
-* ファイルダイアログは非同期である。コールバックは別スレッドのことがある。パスを受け取ったあと、ファイルの読み書きと `Document` の操作は SDL のメインスレッドだけで行う。
-* M4 のブラウザは実ディスクへ任意パスで書けない。今回のサンプルに Emscripten 分岐は入れない。
-* GitHub Pages はスレッド用の COOP/COEP ヘッダを付けられない。wasm をやるときはシングルスレッドにする。
-
-### FetchContent の固定タグ
-
-2027-01-01 に `git ls-remote --tags` で存在を確認した。FetchContent にはタグ名を渡す。注釈タグの `ls-remote` はタグオブジェクトを示すので、コミットは `^{}` で剥がした値を記す。
-
-| 依存 | タグ | 確認したコミット | ライセンス | 理由 |
+| 依存 | 参照タグ | 固定コミット SHA | ライセンス | 理由 |
 | :--- | :--- | :--- | :--- | :--- |
-| FlatBuffers | `v25.12.19` | `7e163021e59cca4f8e1e35a7c828b5c6b7915953` | Apache-2.0 | この環境の `flatc version 25.12.19` と同一。`include/flatbuffers/base.h` の `FLATBUFFERS_VERSION_*` は 25 / 12 / 19 |
-| Dear ImGui | `v1.93.1` | `1ddd7ee13d12cf2663ca175141e38398fab39711` | MIT | ドッキングなしの最新タグ。`v1.93.1-docking` は使わない |
-| SDL | `release-3.4.22` | `4efb4a0d95e8187a77f2574d197e6843e483c5bf` | zlib | `pkg-config --modversion sdl3` が `3.4.22`。ダイアログ API はこのタグの `include/SDL3/SDL_dialog.h` にある |
+| FlatBuffers | `v25.12.19` | `7e163021e59cca4f8e1e35a7c828b5c6b7915953` | Apache-2.0 | Nix の `flatc 25.12.19` と同一世代 |
+| Dear ImGui | `v1.93.1` | `1ddd7ee13d12cf2663ca175141e38398fab39711` | MIT | ドッキングなしタグ（埋め込みフォント ProggyClean / ProggyForever を含む） |
+| SDL | `release-3.4.22` | `4efb4a0d95e8187a77f2574d197e6843e483c5bf` | zlib（`yuv2rgb` は BSD 3-Clause） | `pkg-config --modversion sdl3` の `3.4.22` と整合、SDL3 ダイアログ API を含む |
 
-上流の最新 FlatBuffers は `v26.12.11`（剥がしたコミット `2dd7856f43061de02fae4f41470149fe108dd1b8`、2026-12-12）である。M1〜M3 では使わない。Nix の `flatc` が 25.12.19 のままでは、`.bfbs` とランタイムの世代がずれる。上げるときは flake の `flatc` と FetchContent を同じ決定で同時に上げる。
+上流の最新 FlatBuffers `v26.12.11` への追従は、Nix の `flatc` 版と `FetchContent` を同時に上げる別判断（Later）とする。configure 時に `flatc --version` が `25.12.19` を含まなければ失敗させる。
 
-再確認コマンド:
+### 公開 API の要点（正は `include/imflatbuffers.h`）
 
-```bash
-git ls-remote --tags https://github.com/google/flatbuffers.git 'v25.12.19' 'v25.12.19^{}'
-git ls-remote --tags https://github.com/ocornut/imgui.git 'v1.93.1'
-git ls-remote --tags https://github.com/libsdl-org/SDL.git 'release-3.4.22'
-nix develop -c flatc --version
-```
+* 単一公開ヘッダ [`include/imflatbuffers.h`](../include/imflatbuffers.h)、名前空間 `ImFlatBuffers`、ImGui 準拠命名（`ImFbErrorCode_` / `ImFbPresence_` / `ImFbFieldKind_`、PascalCase メソッド・フィールド）。内部ヘッダは `src/` に置く。
+* 公開ヘッダは FlatBuffers・Dear ImGui・SDL のヘッダを include しない（`Document` は PIMPL）。
+* 例外を出さず `Result<T>` / `ImFbErrorCode` で失敗を返す。`Result<T>::Value() &&` は値返しとし、一時オブジェクトへの range-for を安全にする。失敗時の `Value()` 呼び出しは診断出力して `std::abort()` する。
+* 入口は `Document::Load` と `Document::CreateEmpty`。サイズ接頭辞の有無は `LoadOptions::SizePrefixed` で明示指定し、自動判定しない。
+* `Document::CreateEmpty` はルートに未設定の `(required)` がある場合でも作成と `Revert()` を許す。保存時は `BaselineBytes()` を直接書かず、`Rebuild()` / `RebuildAndCommit()` の戻り値を使う。
+* absent と「present かつ既定値」を `FlatBufferBuilder::ForceDefaults(true)` で往復後も区別する。optional スカラー（`= null`）は absent 時の getter が 0 相当を返し、`Presence()` で有無を区別する。
+* 無変更の成功操作は `IsDirty()` を立てない（既存の dirty は維持する）。
+* `Rebuild()` は基準バッファと `IsDirty()` を変えず、`RebuildAndCommit()` が成功したときだけ基準を更新して dirty を落とす。
+* `Draw(Document&)` は `ImGui::NewFrame` / `Render` / ウィンドウの `Begin` / `End` を呼ばず、カレント ImGui コンテキストが無ければ `ImFbErrorCode_NoImGuiContext` を返す。`DrawResult::Edited` は編集操作の適用成功を表す。
 
-`find_package` で Nix やシステムの FlatBuffers / ImGui / SDL をリンクしない。configure 時に `flatc --version` が `25.12.19` を含まなければ失敗させる。
+### ビルド・CI・Pages
 
-### 公開 API の要点
-
-詳細なシグネチャ、パス文法、エラー時に状態を変えないこと、検証コマンドは `docs/m1-m3-plan.md` が正である。要点だけをここに固定する。
-
-* 公開ヘッダは ImGui 準拠の単一ヘッダ `include/imflatbuffers.h`（旧 5 つの `.hpp` から統合）。名前空間は `ImFlatBuffers`。内部ヘッダは `src/` に置く。
-* 列挙型は ImGui 準拠の `enum ImFbXxx_` + `using ImFbXxx = ImFbXxx_;`（例: `ImFbErrorCode_InvalidSchema`、`ImFbPresence_Present`、`ImFbFieldKind_String`）。関数・メソッド・フィールド名は PascalCase（例: `Document::Load`、`Document::RebuildAndCommit`、`Draw`、`VersionString`）。
-* `include/imflatbuffers.h` は FlatBuffers・ImGui・SDL のヘッダを公開インターフェースに出さない（`Draw(Document&)` も ImGui 型を引数・戻り値に持たない）。
-* エラーは例外ではなく `Result<T>` と `ErrorCode`。公開 API から例外を出さない。
-* `Document::load` と `Document::create_empty` が入口。サイズ接頭辞の有無は `LoadOptions::size_prefixed` で呼び出し側が指定する。自動判定はしない。
-* 編集 API は ImGui 無しでテストから呼べる。描画は `draw(Document&)` が同じ setter を使う。
-* absent と、present かつ値がデフォルト、を再構築後も区別する。`FlatBufferBuilder::ForceDefaults(true)` を使い、absent なフィールドは `AddElement` / `AddOffset` しない。この関数は `v25.12.19` の `flatbuffer_builder.h` で確認済み。
-* `rebuild()` は新しいビルダーだけでバッファを作り、dirty を消さない。`rebuild_and_commit()` が成功したときだけ基準バッファを置き換え、dirty を消す。失敗時は文書も dirty もそのまま。
-* `draw` は `ImGui::NewFrame` やウィンドウの `Begin` / `End` を呼ばない。ImGui コンテキストが無ければ `NoImGuiContext`。SDL 型を引数に取らない。
-* dirty 表示と Rebuild ボタンはサンプルの UI である。フレーム末尾の自動再構築もサンプルが `dirty()` を見て `rebuild_and_commit()` を呼ぶ。
-
-### ビルド
-
-* ターゲット `imflatbuffers` は、ソースが入った時点で INTERFACE から STATIC へ変える。公開インクルードは `include/`。
-* 自作ターゲットにだけ `-Wall -Wextra -Wpedantic` と、`IMFB_WARNINGS_AS_ERRORS` のときの `-Werror` を付ける。依存ターゲットには `-Werror` を付けない。
-* `IMFB_ENABLE_SANITIZERS` は AddressSanitizer と UndefinedBehaviorSanitizer を、`imflatbuffers`、テスト、サンプル、FetchContent した `flatbuffers` 静的ライブラリに付ける。
-* `IMFB_BUILD_TESTS` は `tests/CMakeLists.txt` があるときだけ `add_subdirectory(tests)`。`IMFB_BUILD_SAMPLE` は `samples/sdl3/CMakeLists.txt` があるときだけ足す。無い状態で ON にしたら、予約メッセージではなく「ファイルが無い」と失敗させる。
-* プリセット `debug` / `sanitize` / `release` の `IMFB_BUILD_TESTS` と `IMFB_BUILD_SAMPLE` は、テストとサンプルが同じツリーに入るまで OFF のまま。ON への切り替えはリーダーの統合手順であり、各ワーカーはプリセットを ON にしない。
-* FlatBuffers の CMake オプションは、テスト・flatc・flathash・shared・install・strict・benchmarks・grpc を切り、`FLATBUFFERS_LIBCXX_WITH_CLANG` は OFF（既定の ON は Apple Clang に libc++ を強制する）。ライブラリ自体は ON。
-* SDL はサンプルをビルドするときだけ取得する。`SDL_SHARED=OFF`、`SDL_STATIC=ON`、`SDL_DIALOG=ON`、テストと例と install は OFF。リンク先は `SDL3::SDL3`。
-* ImGui は `v1.93.1` の `imgui.cpp`、`imgui_draw.cpp`、`imgui_tables.cpp`、`imgui_widgets.cpp`、`misc/cpp/imgui_stdlib.cpp` だけを `imfb_imgui` としてコンパイルする。`IMGUI_ENABLE_DOCKING` は定義しない。SDL バックエンドの cpp はサンプルだけがコンパイルする。
-
-### M1〜M3 の担当とファイル所有権
-
-モデル ID は、そのエージェントが実際に受け付けるものだけを使う。
-
-| 順 | 役割 | エージェント | モデル / effort | 編集してよいパス | 編集してはいけないパス |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | コア | Claude | `claude-opus-5-6` / `high` | `CMakeLists.txt`、`CMakePresets.json`、`cmake/`、`include/imflatbuffers/`、`src/` | `tests/`、`samples/`、`docs/`、`README.md`、`README.ja.md`、`CHANGELOG.md`、`schemas/`、`flake.nix`、`AGENTS.md` |
-| 2（1 とファイルは衝突しない。ビルド検証は 1 の成果が要る） | テスト | Codex | `gpt-6.3-astra` / `high` | `tests/` | 上記以外のすべて |
-| 2（テストと並列） | SDL3 サンプル | Claude | `claude-sonnet-5-6` / `high` | `samples/sdl3/` | 上記以外のすべて |
-| 3（1〜2 が一つのツリーで検証できたあと。編集なし） | 監査 | Codex | `gpt-6.3-astra` / `high` | なし | すべて |
-| 3（監査と並列。実装された事実だけを書く） | 日英の文書 | Antigravity | 下記 | `README.md`、`README.ja.md`、`docs/architecture.md`、`docs/roadmap.md`、`CHANGELOG.md` | `docs/decisions.md`、`docs/m1-m3-plan.md`、ソース、CMake |
-
-文書担当について、このマイルストーンの指示名は `Gemini Neon High` である。既存表のモデル ID は `gemini-4-carbon` である。オーケストレーターは Antigravity が受け付ける ID を使い、第三の ID を作らない。`Gemini Neon High` が選択できないときは `gemini-4-carbon` / `high` を使い、置き換えたことを完了報告に書く。
-
-コアの再構築で手戻りが続くときだけ、コアを `claude-opus-5-6` の `xhigh` へ上げる。`max` と `ultra` は標準にしない。
-
-どのワーカーも `main` へマージせず、`origin` へ push しない。API が足りないときは相手のディレクトリを編集せず、リーダーに戻す。
+* `imflatbuffers` は C++20 静的ライブラリ（現時点では `flatbuffers` と `imfb_imgui` を `PUBLIC` リンク。コア／ImGui のターゲット分割および外部 ImGui 注入は最初の外部配布・タグ付け前の Later で行う）。
+* 自作ターゲット（`imflatbuffers`, `imfb_tests`, `imfb_sample`）にのみ `-Wall -Wextra -Wpedantic` と `IMFB_WARNINGS_AS_ERRORS` の `-Werror` を付ける。サンプルがコンパイルする上流 ImGui バックエンド 2 ファイルは `-w` とする。
+* `IMFB_ENABLE_SANITIZERS=ON` は `-fsanitize=address,undefined -fno-sanitize-recover=all` をコンパイル・リンク双方へ適用する（Emscripten 時はエラー）。
+* `CMakePresets.json` の `debug` / `sanitize` / `release` はすべて `IMFB_BUILD_TESTS=ON`・`IMFB_BUILD_SAMPLE=ON`。
+* CI は単一の [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) に統合し、全 Action を検証済みコミット SHA で固定する。`Native (debug / sanitize / release)`、`Web (Emscripten single-threaded)`（5 成果物・ライセンス 9 見出し・リンク・`wasm-opt` 検査）、`gitleaks`（`fetch-depth: 0`）の全成功後、`main` の `push` / `workflow_dispatch` のみ `Deploy to GitHub Pages` を実行する。書き込み権限（`pages: write` / `id-token: write`）は `deploy` ジョブのみに限定する。
 
 ### 役割とモデル（恒常）
 
 | 役割 | エージェント | モデル | effort | 使うとき |
 | :--- | :--- | :--- | :--- | :--- |
-| リーダー | Grok | `grok-4.7` | `high` | 仕様の固定、分割、統合、公開判断 |
-| 文書 | Antigravity | `gemini-4-carbon` | `high` | README と設計・ロードマップ。上の M1〜M3 表が優先 |
-| コア実装 | Claude | `claude-opus-5-6` | `high` | リフレクション走査、バッファ再構築、ImGui への割り当て。手戻りが続くときだけ `xhigh` |
-| サンプル実装 | Claude | `claude-sonnet-5-6` | `high` | SDL3 コールバックとファイルダイアログ。M4 の Emscripten は今回やらない |
+| リーダー・指揮 | Grok または Antigravity (Gemini) | `grok-4.7` / 当セッション | `high` | オーナー指示に応じた仕様調整、計画統括、タスク分割、統合、公開判断 |
+| 文書 | Antigravity (Gemini) | `gemini-4-carbon` / 当セッション | `high` | 日英 README、設計、ロードマップ、仕様整合 |
+| コア実装 | Claude | `claude-opus-5-6` | `high` | リフレクション走査、バッファ再構築、ImGui 割り当て。手戻りが続くときだけ `xhigh` |
+| サンプル・Web 実装 | Claude | `claude-sonnet-5-6` | `high` | SDL3 コールバック、ファイルダイアログ、Emscripten 結合 |
 | 定型の小修正 | Claude | `claude-haiku-5-5` | `low` | 文言、整形、呼び出し側の小さな修正 |
-| テストと監査 | Codex | `gpt-6.3-astra` | `high` | 再構築のラウンドトリップ、境界、独立レビュー |
+| テストと監査 | Codex | `gpt-6.3-astra` | `high` | 再構築のラウンドトリップ、境界、ヘッドレス描画テスト、独立レビュー |
 | 通常の補助実装 | Codex | `gpt-6.3-astra` | `medium` | CMake、CI、一般的なテスト追加 |
 | 機械的な修正 | Codex | `gpt-6.2-sol` | `low` | 整形や定型の追随 |
 
-### 未確定とリスク
+※ Codex 等が利用上限や制約で停止した場合は、指揮担当の判断で Claude Sonnet (`claude-sonnet-5-6` / `high`) へ引き継いで検証・完了してよい。
 
-1. FlatBuffers `v26.12.11` には verifier の修正がある。M1〜M3 は Nix の `flatc` に合わせて `v25.12.19` に据え置く。上げるかはオーナー判断。
-2. Flake はコンパイラを固定していない。2027-01-01 の `nix develop -c c++ --version` は `/usr/bin/c++` の `clang version 23.1.7` だった。別の機械では別の clang になり得る。
-3. 環境の CMake は 4.5.1。FlatBuffers `v25.12.19` の `cmake_minimum_required` は `3.8...3.25.2`、SDL `release-3.4.22` は `3.16...4.4`。コア担当が configure できることを検証する。ポリシー下限の回避が必要なら、上流をフォークせず、回避内容を完了報告に書く。
-4. GUI の起動確認は自動ゲートにしない。サンプルの完了条件はリンクまでである。
-5. プリセットを ON にするタイミングはリーダーの統合時である。それより前に ON にすると、相手の worktree が無い状態でビルドが失敗する。
+### 既知の制限と後回しリスク
+
+1. FlatBuffers `v26.12.11` 追従は Nix `flatc` 世代と一括更新するため Later。
+2. Flake は C++ コンパイラ版を明示固定していない（ホスト / stdenv 依存）。
+3. 共有文字列・vector の展開上限は未実装（現段階は開発者・デモ用の信頼済み入力前提。Later 優先項目）。
+4. `Draw()` の混在編集エラー繰り越し（`State::unreported`）は API 整理フェーズ（Later）で `DrawResult` へ統合予定。
+5. `imflatbuffers` は現在 `imfb_imgui` 1.93.1 を静的同梱しており、別版 ImGui を持つホストアプリ向けターゲット分離・`install()` は最初の外部配布前（Later）に行う。
 
 ## English summary
 
-ImFlatBuffers builds an ImGui editor at runtime from a FlatBuffers binary schema (`.bfbs`) and a data buffer, then writes edits back by constructing a new buffer. In-place growth of strings and vectors is out of scope. The project language is C++20. Original code is MIT. FlatBuffers stays Apache-2.0, Dear ImGui stays MIT, and SDL stays zlib. Dependencies are fetched, not vendored, and are not relicensed.
+ImFlatBuffers is a C++20 library that builds a Dear ImGui editor UI at runtime from a FlatBuffers binary schema (`.bfbs`) and a data buffer, then writes edits back by building a fresh `FlatBufferBuilder` buffer (no in-place growth; shared tables expand into an independent tree). Original code is MIT; FlatBuffers (Apache-2.0), Dear ImGui (MIT, plus embedded ProggyClean/ProggyForever fonts), and SDL3 (zlib, plus bundled `yuv2rgb` BSD 3-Clause) are fetched without vendoring and never relicensed.
 
-This commit locks the M1–M3 design only. The editor, tests, SDL3 sample, Emscripten build, and GitHub Pages deploy are still not implemented. M4 is out of this implementation scope. The native sample uses SDL3 main callbacks, an in-memory `Catalog` / `Item` buffer at startup (`file_identifier` `IMFB`), and `SDL_ShowOpenFileDialog` / `SDL_ShowSaveFileDialog`. Edits rebuild automatically at end of frame via a new `FlatBufferBuilder`, with a dirty flag and a manual Rebuild button. Absent values stay distinct from present defaults. `table`, `string`, and `vector` can be set and cleared. `deprecated` fields are displayed, copied through on rebuild, and are not editable. Unions, vectors of unions, fixed-length arrays, FlexBuffers, docking, and multi-viewport are rejected or deferred as specified above.
+M1–M4 and the 2027-01-02 audit P1 work are implemented and verified (`0.1.0` in development, untagged until API/ImGui-split cleanup in the next phase):
 
-FetchContent tags, verified with `git ls-remote` on 2027-01-01: FlatBuffers `v25.12.19` (same as Nix `flatc` 25.12.19, not the newer `v26.12.11`), Dear ImGui `v1.93.1` (not the docking tag), SDL `release-3.4.22` (same as Nix `sdl3` 3.4.22). Do not link the Nix copies. `docs/m1-m3-plan.md` is the worker contract for signatures, file ownership, and commands. Workers may commit on their own branches. Merging to `main` and pushing to `origin` wait for the owner.
+* **Public API:** Authoritative contract is the single header [`include/imflatbuffers.h`](../include/imflatbuffers.h) (`namespace ImFlatBuffers`, PascalCase, PIMPL, no FlatBuffers/ImGui/SDL headers exposed). No-op mutations stay clean, `Result<T>::Value() &&` returns by value, `CreateEmpty()` permits missing root `(required)` fields (callers save `Rebuild()` output), and optional scalars work via `Presence()`. `docs/m1-m3-plan.md` is archived as a historical 2027-01-01 design lock.
+* **Dependencies:** `cmake/imfb_dependencies.cmake` pins `FetchContent` to verified commit SHAs with no `GIT_SHALLOW`: FlatBuffers `7e163021e59cca4f8e1e35a7c828b5c6b7915953` (`v25.12.19`, matching Nix `flatc 25.12.19`), Dear ImGui `1ddd7ee13d12cf2663ca175141e38398fab39711` (`v1.93.1`), and SDL `4efb4a0d95e8187a77f2574d197e6843e483c5bf` (`release-3.4.22`).
+* **Tests, Sample & Web:** `CMakePresets.json` (`debug`, `sanitize`, `release`) enables both `imfb_tests` (36 cases including optional scalars, no-op dirty, and minimal headless ImGui `Draw()`) and `imfb_sample` (native SDL3 + single-threaded Emscripten WebAssembly with `THIRD_PARTY_LICENSES.txt`, uploaded filename preservation, picker recovery, and a 16 MiB accidental-upload guard).
+* **CI, Pages & Security:** Unified [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs Linux `debug`/`sanitize`/`release`, single-threaded `Web` (verifying `THIRD_PARTY_LICENSES.txt` + `wasm-opt` with `contents: read` only), and `gitleaks`, gating `Deploy to GitHub Pages` (`pages: write` / `id-token: write` on `deploy` only) on `main`. `SECURITY.md` directs private vulnerability reports to GitHub Private Vulnerability Reporting.
+* **Deferred (Later):** `union` / `[union]` / fixed `array` / `offset64` (rejected with `ImFbErrorCode_UnsupportedType`), shared-string expansion budget (current scope assumes trusted developer/demo inputs), `DrawResult` error field redesign, Core/ImGui target split + `install()`, FlatBuffers `v26.12.11` bump, sample Undo, fuzzing, and macOS/Windows CI.

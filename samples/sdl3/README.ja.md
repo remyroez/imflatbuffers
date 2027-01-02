@@ -135,14 +135,15 @@ nix develop .#web -c cmake --build build/web
 python3 -m http.server 8765 --bind 127.0.0.1 --directory build/web/samples/sdl3
 ```
 
-* `samples/sdl3/shell.html` を使い、`index.html`、`index.js`、`index.wasm`（約 1.6 MB）、`index.data`（5 つの確認用 `.bfbs` を `MEMFS` の `/schemas/` へプリロード）を生成します。
+* `samples/sdl3/shell.html` を使い、`index.html`、`index.js`、`index.wasm`（約 1.6 MB）、`index.data`（5 つの確認用 `.bfbs` を `MEMFS` の `/schemas/` へプリロード）、およびビルド時自動生成の `THIRD_PARTY_LICENSES.txt`（`samples/sdl3/collect_licenses.cmake` が ImFlatBuffers・FlatBuffers・Dear ImGui＋埋め込み ProggyClean/ProggyForever フォント・SDL3＋同梱 `yuv2rgb`・Emscripten ランタイム・musl libc を収録、右下の **Licenses** リンクから閲覧可能）を出力します。
 * **Load sample schema...** ドロップダウンで `demo.bfbs` / `scalars.bfbs` / `notes.bfbs` / `settings.bfbs` / `unsupported_union.bfbs` を即切り替えられます。
-* **Open schema...** / **Open data...** は `<input type="file">` 経由で `MEMFS` へ取り込み、**Save schema...** / **Save data...** は Blob ダウンロードで書き出します。
-* CI および GitHub Pages 配信ワークフローは [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) と [`.github/workflows/pages.yml`](../../.github/workflows/pages.yml) にあります。
+* **Open schema...** / **Open data...** は `<input type="file">` 経由で `MEMFS` へ取り込み（アップロード元ファイル名を保持、再クリック時の旧要求破棄で固着を防止、信頼済みデモ入力の誤選択防止として 16 MiB 上限ガード付き）、**Save schema...** / **Save data...** は Blob ダウンロード（`Download started: ...` 表示）で書き出します。
+* 統合 CI および GitHub Pages 配信は [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) に一本化されています（`main` で Linux `debug`/`sanitize`/`release`・`Web`・`gitleaks` が全成功した場合のみ `https://remyroez.github.io/imflatbuffers/` へデプロイ）。
 
 ## 検証状況と今後の範囲
 
 * **確認済み:**
-  * macOS（arm64、Nix Flake `default` シェル）— Debug / ASan+UBSan ビルド、対話編集、同梱スキーマ・データの Open / Save 動作確認。
-  * Emscripten `6.0.9`（`nix develop .#web`、シングルスレッド）— ビルド、`crossOriginIsolated === false` 環境でのブラウザ描画、プリロードスキーマ切替（`notes.bfbs`、`unsupported_union.bfbs`）、コンソールエラー 0 件。
-* **未確認:** Linux、Windows、ネイティブ `Release` ビルド、ブラウザの `<input type="file">` / ダウンロードの手動クリック、GitHub Actions 上での CI 実行、および GitHub Pages の実配信（`https://remyroez.github.io/imflatbuffers/`）。
+  * macOS（arm64、Nix Flake `default` シェル）— `debug` / `sanitize` / `release` ビルド、対話編集、同梱スキーマ・データの Open / Save 動作確認。
+  * Linux（x86_64、GitHub Actions CI）— `debug` / `sanitize` / `release` ビルド・リンク、シングルスレッド Emscripten ビルド（`THIRD_PARTY_LICENSES.txt` + `wasm-opt`）、GitHub Pages 実配信（`https://remyroez.github.io/imflatbuffers/`）。
+  * デスクトップ Web ブラウザ（2027-01-02、1 ブラウザ手動確認）— Open schema / Open data、キャンセル復帰、Save data / Save schema、無編集再保存のバイト一致、`Size-prefixed`、`notes.bfbs` 必須ガード、`Licenses` リンク、コンソールエラー 0 件。
+* **未確認:** Windows、確認済み以外のデスクトップブラウザ（Firefox / Safari 等）、およびモバイルブラウザ。
