@@ -9,7 +9,6 @@
 #include <flatbuffers/reflection.h>
 
 #include "imflatbuffers.h"
-#include "imflatbuffers.h"
 
 namespace ImFlatBuffers::detail {
 
