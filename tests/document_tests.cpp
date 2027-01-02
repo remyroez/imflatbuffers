@@ -2,14 +2,18 @@
 
 #include <flatbuffers/flatbuffers.h>
 #include <flatbuffers/reflection.h>
+#include <imgui.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -242,14 +246,18 @@ void struct_presence() {
   CHECK(OK(cleared.GetReal("items[0].position.x")) == 0);
 }
 
-void deprecated_readonly() {
+Document with_deprecated_fields() {
   auto legacy = empty("legacy");
   OK(legacy.SetInt("number", -73));
   OK(legacy.VectorResize("labels", 2));
   OK(legacy.SetString("labels[0]", "first"));
   OK(legacy.SetString("labels[1]", "second"));
   const auto input = OK(legacy.Rebuild());
-  auto doc = OK(Document::Load(schema("current"), input.Bytes, {}));
+  return OK(Document::Load(schema("current"), input.Bytes, {}));
+}
+
+void deprecated_readonly() {
+  auto doc = with_deprecated_fields();
   const auto fields = OK(doc.Fields(""));
   CHECK(fields.size() == 4);
   CHECK(fields[1].Name == "number" && fields[1].Deprecated);
@@ -589,6 +597,316 @@ void inline_vectors() {
   CHECK(OK(loaded.GetInt("points[1].y")) == INT16_MIN);
 }
 
+void no_op_edits() {
+  auto doc = empty("coverage");
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  // Replay the same writes against both a committed and an edited document.
+  const auto write_values = [&](bool dirty) {
+    OK(doc.SetBool("flag", false));
+    CHECK(doc.IsDirty() == dirty);
+    OK(doc.SetInt("i32", -42));
+    CHECK(doc.IsDirty() == dirty);
+    OK(doc.SetUInt("u64", UINT64_MAX));
+    CHECK(doc.IsDirty() == dirty);
+    OK(doc.SetReal("f32", 0.1));
+    CHECK(doc.IsDirty() == dirty);
+    OK(doc.SetReal("f64", nan));
+    CHECK(doc.IsDirty() == dirty);
+    OK(doc.SetEnum("mode", "High"));
+    CHECK(doc.IsDirty() == dirty);
+    OK(doc.SetString("title", ""));
+    CHECK(doc.IsDirty() == dirty);
+    OK(doc.SetString("label.text", "kept"));
+    CHECK(doc.IsDirty() == dirty);
+    OK(doc.VectorResize("points", 2));
+    CHECK(doc.IsDirty() == dirty);
+    OK(doc.SetInt("points[1].y", -7));
+    CHECK(doc.IsDirty() == dirty);
+    OK(doc.VectorResize("numbers", 2));
+    CHECK(doc.IsDirty() == dirty);
+    OK(doc.SetInt("numbers[1]", INT64_MIN));
+    CHECK(doc.IsDirty() == dirty);
+    OK(doc.VectorResize("tags", 1));
+    CHECK(doc.IsDirty() == dirty);
+    OK(doc.SetString("tags[0]", "tag"));
+    CHECK(doc.IsDirty() == dirty);
+  };
+  write_values(true);
+  const auto baseline = OK(doc.RebuildAndCommit());
+  CHECK(OK(doc.GetReal("f32")) == static_cast<float>(0.1));
+  CHECK(std::isnan(OK(doc.GetReal("f64"))));
+  for (bool dirty : {false, true}) {
+    if (dirty) OK(doc.SetInt("i8", 3));
+    CHECK(doc.IsDirty() == dirty);
+    const auto before = OK(doc.Rebuild());
+    OK(doc.Clear("i16"));
+    CHECK(doc.IsDirty() == dirty);
+    OK(doc.Clear("next.title"));
+    CHECK(doc.IsDirty() == dirty);
+    EXPECT_ERROR(doc.Clear("next.label.text"), RequiredField);
+    CHECK(doc.IsDirty() == dirty);
+    EXPECT_ERROR(doc.SetInt("next.title", 0), TypeMismatch);
+    CHECK(doc.IsDirty() == dirty);
+    EXPECT_ERROR(doc.Clear("next.missing"), UnknownPath);
+    CHECK(doc.IsDirty() == dirty);
+    CHECK(OK(doc.Presence("next")) == ImFbPresence_Absent);
+    for (auto path : {"label", "i32", "title", "points"}) {
+      OK(doc.SetPresent(path));
+      CHECK(doc.IsDirty() == dirty);
+    }
+    write_values(dirty);
+    OK(doc.VectorSwap("points", 1, 1));
+    CHECK(doc.IsDirty() == dirty);
+    OK(doc.VectorSwap("tags", 0, 0));
+    CHECK(doc.IsDirty() == dirty);
+    CHECK(OK(doc.Rebuild()).Bytes == before.Bytes);
+    CHECK(std::ranges::equal(doc.BaselineBytes(), baseline.Bytes));
+  }
+}
+
+void no_op_struct_members() {
+  auto doc = demo();
+  OK(doc.SetReal("items[0].position.x", -1.5));
+  OK(doc.RebuildAndCommit());
+  for (bool dirty : {false, true}) {
+    if (dirty) OK(doc.SetUInt("revision", 2));
+    CHECK(doc.IsDirty() == dirty);
+    const auto before = OK(doc.Rebuild());
+    OK(doc.SetReal("items[0].position.x", -1.5));
+    OK(doc.SetPresent("items[0].position"));
+    CHECK(doc.IsDirty() == dirty);
+    CHECK(OK(doc.Rebuild()).Bytes == before.Bytes);
+  }
+}
+
+void present_defaults_are_edits() {
+  auto doc = empty("coverage");
+  OK(doc.SetInt("i32", -17));
+  CHECK(doc.IsDirty());
+  CHECK(OK(doc.Presence("i32")) == ImFbPresence_Present);
+  doc.Revert();
+  CHECK(!doc.IsDirty());
+  OK(doc.SetString("title", ""));
+  CHECK(doc.IsDirty());
+  CHECK(OK(doc.Presence("title")) == ImFbPresence_Present);
+  doc.Revert();
+  CHECK(!doc.IsDirty());
+  OK(doc.VectorResize("tags", 0));
+  CHECK(doc.IsDirty());
+  CHECK(OK(doc.Presence("tags")) == ImFbPresence_Present);
+}
+
+void signed_zero_is_an_edit() {
+  for (auto path : {"f32", "f64"}) {
+    auto doc = empty("coverage");
+    OK(doc.SetReal(path, 0.0));
+    for (double value : {-0.0, 0.0}) {
+      OK(doc.RebuildAndCommit());
+      CHECK(!doc.IsDirty());
+      OK(doc.SetReal(path, value));
+      CHECK(doc.IsDirty());
+      const double stored = OK(roundtrip(doc).GetReal(path));
+      CHECK(stored == 0.0 && std::signbit(stored) == std::signbit(value));
+    }
+  }
+}
+
+void no_op_validation() {
+  auto doc = with_deprecated_fields();
+  const Bytes baseline(doc.BaselineBytes().begin(), doc.BaselineBytes().end());
+  for (bool dirty : {false, true}) {
+    if (dirty) OK(doc.SetUInt("revision", 2));
+    CHECK(doc.IsDirty() == dirty);
+    const auto before = OK(doc.Rebuild());
+    EXPECT_ERROR(doc.Clear("unused"), ReadOnly);
+    EXPECT_ERROR(doc.SetPresent("number"), ReadOnly);
+    EXPECT_ERROR(doc.SetInt("number", -73), ReadOnly);
+    EXPECT_ERROR(doc.VectorResize("labels", 2), ReadOnly);
+    EXPECT_ERROR(doc.VectorSwap("labels", 0, 0), ReadOnly);
+    EXPECT_ERROR(doc.SetInt("revision", 0), TypeMismatch);
+    EXPECT_ERROR(doc.Clear("missing"), UnknownPath);
+    CHECK(doc.IsDirty() == dirty);
+    CHECK(OK(doc.Rebuild()).Bytes == before.Bytes);
+    CHECK(std::ranges::equal(doc.BaselineBytes(), baseline));
+  }
+}
+
+void required_root_baseline() {
+  auto doc = empty("notes");
+  const Bytes initial(doc.BaselineBytes().begin(), doc.BaselineBytes().end());
+  EXPECT_ERROR(Document::Load(doc.SchemaBytes(), initial, {}), InvalidBuffer);
+  for (bool dirty : {false, true}) {
+    if (dirty) OK(doc.SetUInt("version", 7));
+    const auto check_unchanged = [&] {
+      CHECK(doc.IsDirty() == dirty);
+      CHECK(OK(doc.Presence("title")) == ImFbPresence_Absent);
+      CHECK(OK(doc.GetUInt("version")) == (dirty ? 7u : 1u));
+      CHECK(std::ranges::equal(doc.BaselineBytes(), initial));
+    };
+    check_unchanged();
+    EXPECT_ERROR(doc.Clear("title"), RequiredField);
+    check_unchanged();
+    EXPECT_ERROR(doc.Rebuild(), RequiredField);
+    check_unchanged();
+    EXPECT_ERROR(doc.RebuildAndCommit(), RequiredField);
+    check_unchanged();
+  }
+  OK(doc.SetString("title", "draft"));
+  OK(doc.VectorResize("sections", 1));
+  doc.Revert();
+  CHECK(!doc.IsDirty());
+  CHECK(std::ranges::equal(doc.BaselineBytes(), initial));
+  const auto fields = OK(doc.Fields(""));
+  CHECK(fields.size() == 4);
+  for (const auto& field : fields) CHECK(field.Presence == ImFbPresence_Absent);
+
+  OK(doc.SetString("title", ""));
+  CHECK(doc.IsDirty());
+  const auto output = OK(doc.RebuildAndCommit());
+  CHECK(!doc.IsDirty());
+  CHECK(std::ranges::equal(doc.BaselineBytes(), output.Bytes));
+  for (auto bytes : {std::span<const std::uint8_t>(output.Bytes), doc.BaselineBytes()}) {
+    const auto loaded = OK(Document::Load(doc.SchemaBytes(), bytes, {}));
+    CHECK(OK(loaded.Presence("title")) == ImFbPresence_Present);
+    CHECK(OK(loaded.GetString("title")).empty());
+  }
+}
+
+void optional_scalars() {
+  auto doc = empty("optional");
+  const auto commit_and_reload = [&] {
+    CHECK(doc.IsDirty());
+    const auto output = OK(doc.RebuildAndCommit());
+    CHECK(!doc.IsDirty());
+    CHECK(std::ranges::equal(doc.BaselineBytes(), output.Bytes));
+    doc = OK(Document::Load(doc.SchemaBytes(), output.Bytes, {}));
+  };
+  const auto check_values = [&](ImFbPresence presence, bool nonzero) {
+    CHECK(!doc.IsDirty());
+    const auto fields = OK(doc.Fields(""));
+    CHECK(fields.size() == 4);
+    for (const auto& field : fields) {
+      CHECK(OK(doc.Presence(field.Name)) == presence);
+      CHECK(field.Presence == presence);
+      CHECK(field.DefaultText == "null");
+      CHECK(field.ValueText.empty() == (presence == ImFbPresence_Absent));
+    }
+    CHECK(OK(doc.GetInt("count")) == (nonzero ? -9 : 0));
+    CHECK(OK(doc.GetBool("enabled")) == nonzero);
+    CHECK(OK(doc.GetReal("weight")) == (nonzero ? 2.5 : 0.0));
+    CHECK(OK(doc.GetEnumValue("level")) == (nonzero ? 2 : 0));
+    CHECK(OK(doc.GetEnumName("level")) == (nonzero ? "High" : "0"));
+  };
+  check_values(ImFbPresence_Absent, false);
+  OK(doc.SetInt("count", 0));
+  OK(doc.SetBool("enabled", false));
+  OK(doc.SetPresent("weight"));
+  OK(doc.SetPresent("level"));
+  commit_and_reload();
+  check_values(ImFbPresence_Present, false);
+
+  OK(doc.SetInt("count", -9));
+  OK(doc.SetBool("enabled", true));
+  OK(doc.SetReal("weight", 2.5));
+  OK(doc.SetEnum("level", "High"));
+  commit_and_reload();
+  check_values(ImFbPresence_Present, true);
+  const auto clear_all = [&] {
+    for (auto path : {"count", "enabled", "weight", "level"}) OK(doc.Clear(path));
+    CHECK(doc.IsDirty());
+  };
+  clear_all();
+  doc.Revert();
+  check_values(ImFbPresence_Present, true);
+  clear_all();
+  commit_and_reload();
+  check_values(ImFbPresence_Absent, false);
+}
+
+void temporary_result_ranges() {
+  static_assert(std::is_same_v<decltype(std::declval<Result<std::vector<FieldView>>>().Value()),
+                               std::vector<FieldView>>);
+  const auto doc = empty("optional");
+  std::vector<std::string> fields;
+  for (const auto& f : doc.Fields("").Value()) fields.push_back(f.Name);
+  CHECK(fields == std::vector<std::string>({"count", "enabled", "weight", "level"}));
+  std::vector<std::string> names;
+  for (const auto& name : doc.EnumNames("level").Value()) names.push_back(name);
+  CHECK(names == std::vector<std::string>({"Low", "High"}));
+}
+
+struct RestoreContext {
+  ImGuiContext* previous = ImGui::GetCurrentContext();
+  ~RestoreContext() { ImGui::SetCurrentContext(previous); }
+};
+
+void draw_without_context() {
+  RestoreContext restore;
+  ImGui::SetCurrentContext(nullptr);
+  auto doc = with_deprecated_fields();
+  const Bytes baseline(doc.BaselineBytes().begin(), doc.BaselineBytes().end());
+  for (bool dirty : {false, true}) {
+    if (dirty) OK(doc.SetUInt("revision", 3));
+    CHECK(doc.IsDirty() == dirty);
+    const auto before = OK(doc.Rebuild());
+    EXPECT_ERROR(Draw(doc), NoImGuiContext);
+    CHECK(doc.IsDirty() == dirty);
+    CHECK(std::ranges::equal(doc.BaselineBytes(), baseline));
+    CHECK(OK(doc.Rebuild()).Bytes == before.Bytes);
+  }
+}
+
+struct HeadlessFrame {
+  bool visible;
+  HeadlessFrame() {
+    ImGui::NewFrame();
+    ImGui::SetNextWindowPos({10, 10});
+    ImGui::SetNextWindowSize({620, 460});
+    visible = ImGui::Begin("Document");
+  }
+  ~HeadlessFrame() {
+    ImGui::End();
+    ImGui::Render();
+  }
+};
+
+void draw_without_input() {
+  RestoreContext restore;
+  std::unique_ptr<ImGuiContext, decltype(&ImGui::DestroyContext)> context(
+      ImGui::CreateContext(), ImGui::DestroyContext);
+  ImGui::SetCurrentContext(context.get());
+  auto& io = ImGui::GetIO();
+  io.IniFilename = nullptr;
+  io.DisplaySize = {640, 480};
+  io.DeltaTime = 1.0f / 60.0f;
+  unsigned char* pixels = nullptr;
+  int width = 0, height = 0;
+  io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+  CHECK(pixels && width > 0 && height > 0);
+
+  auto doc = with_deprecated_fields();
+  const Bytes baseline(doc.BaselineBytes().begin(), doc.BaselineBytes().end());
+  const auto before = OK(doc.Rebuild());
+  CHECK(!doc.IsDirty());
+  for (int i = 0; i < 2; ++i) {
+    {
+      HeadlessFrame frame;
+      CHECK(frame.visible);
+      CHECK(!OK(Draw(doc)).Edited);
+    }
+    const auto* draw_data = ImGui::GetDrawData();
+    CHECK(draw_data && draw_data->TotalVtxCount > 0);
+    CHECK(!doc.IsDirty());
+    CHECK(std::ranges::equal(doc.BaselineBytes(), baseline));
+    CHECK(OK(doc.Rebuild()).Bytes == before.Bytes);
+    CHECK(OK(doc.GetInt("number")) == -73);
+    CHECK(OK(doc.VectorSize("labels")) == 2);
+    CHECK(OK(doc.GetString("labels[0]")) == "first");
+    CHECK(OK(doc.GetString("labels[1]")) == "second");
+    CHECK(OK(doc.Presence("unused")) == ImFbPresence_Absent);
+  }
+}
+
 struct Test {
   const char* name;
   void (*run)();
@@ -603,8 +921,18 @@ constexpr Test tests[] = {
     TEST(scalar_widths),
     TEST(enum_by_name),
     TEST(struct_presence),
+    TEST(no_op_edits),
+    TEST(no_op_struct_members),
+    TEST(present_defaults_are_edits),
+    TEST(signed_zero_is_an_edit),
+    TEST(no_op_validation),
     TEST(deprecated_readonly),
     TEST(required_clear),
+    TEST(required_root_baseline),
+    TEST(optional_scalars),
+    TEST(temporary_result_ranges),
+    TEST(draw_without_context),
+    TEST(draw_without_input),
     TEST(size_prefix),
     TEST(identifier_mismatch),
     TEST(truncated_buffer),
