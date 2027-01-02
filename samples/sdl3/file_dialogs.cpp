@@ -29,24 +29,32 @@ EM_JS(void, imfb_open_browser_file_picker, (int request_id, const char* accept,
   const pathStr = UTF8ToString(memfs_path);
   const input = document.createElement("input");
   input.type = "file";
+  input.dataset.imfbPicker = "";
   if (acceptStr.length > 0) {
     input.accept = acceptStr;
   }
   input.style.display = "none";
 
   let settled = false;
-  const finish = (path, err) => {
+  const finish = (path, err, name) => {
     if (settled) return;
     settled = true;
     input.remove();
-    Module.ccall("imfb_dialog_complete", null, ["number", "string", "string"],
-                 [request_id, path, err]);
+    Module.ccall("imfb_dialog_complete", null, ["number", "string", "string", "string"],
+                 [request_id, path, err, name]);
   };
 
   input.addEventListener("change", async () => {
     const file = input.files && input.files[0];
     if (!file) {
-      finish("", "");
+      finish("", "", "");
+      return;
+    }
+    // A demo limit that keeps a wrongly chosen large file from hanging the
+    // browser tab. It is not a bound on the memory that decoding can use, such
+    // as the expansion of shared strings.
+    if (file.size > 16 * 1024 * 1024) {
+      finish("", "Selected file exceeds the 16 MiB Web demo limit", "");
       return;
     }
     try {
@@ -58,15 +66,20 @@ EM_JS(void, imfb_open_browser_file_picker, (int request_id, const char* accept,
         // Already exists.
       }
       FS.writeFile(pathStr, bytes);
-      finish(pathStr, "");
+      finish(pathStr, "", file.name || "upload");
     } catch (e) {
-      finish("", String(e));
+      finish("", String(e), "");
     }
   });
 
-  input.addEventListener("cancel", () => finish("", ""));
+  input.addEventListener("cancel", () => finish("", "", ""));
   document.body.appendChild(input);
   input.click();
+});
+
+// A removed input can still fire "change"; imfb_dialog_complete ignores it.
+EM_JS(void, imfb_remove_browser_file_pickers, (), {
+  document.querySelectorAll("input[data-imfb-picker]").forEach((input) => input.remove());
 });
 
 EM_JS(void, imfb_download_memfs_file, (const char* memfs_path, const char* download_name), {
@@ -88,15 +101,23 @@ EM_JS(void, imfb_download_memfs_file, (const char* memfs_path, const char* downl
 }  // namespace
 
 extern "C" EMSCRIPTEN_KEEPALIVE void imfb_dialog_complete(int request_id, const char* path,
-                                                          const char* error) {
-  const auto it = web_requests.find(request_id);
-  if (it == web_requests.end()) return;
-  const DialogKind kind = it->second.kind;
-  const auto inbox = it->second.inbox.lock();
-  web_requests.erase(it);
-  if (!inbox) return;
+                                                          const char* error,
+                                                          const char* display_name) {
+  std::shared_ptr<FileDialogs::Inbox> inbox;
+  DialogKind kind{};
+  if (const auto it = web_requests.find(request_id); it != web_requests.end()) {
+    kind = it->second.kind;
+    inbox = it->second.inbox.lock();
+    web_requests.erase(it);
+  }
+  if (!inbox) {
+    // Replaced or abandoned request: nobody will read what it staged.
+    if (path && *path) std::remove(path);
+    return;
+  }
 
-  DialogResult result{kind, path ? path : "", error ? error : ""};
+  DialogResult result{kind, path ? path : "", error ? error : "",
+                      display_name ? display_name : ""};
   const std::lock_guard lock(inbox->mutex);
   inbox->result = std::move(result);
 }
@@ -104,14 +125,18 @@ extern "C" EMSCRIPTEN_KEEPALIVE void imfb_dialog_complete(int request_id, const 
 FileDialogs::FileDialogs() : inbox_(std::make_shared<Inbox>()) {}
 
 void FileDialogs::show(DialogKind kind, SDL_Window* /*window*/) {
-  if (pending_) return;
+  // An unfinished picker may never answer (no "cancel" event, or click() was
+  // refused), so drop it instead of waiting. This also keeps a late upload from
+  // overwriting the answer to this request.
+  web_requests.clear();
+  imfb_remove_browser_file_pickers();
   pending_ = true;
 
   if (kind == DialogKind::SaveSchema || kind == DialogKind::SaveData) {
     const std::string path = kind == DialogKind::SaveSchema ? "/tmp/imfb_download_schema.bfbs"
                                                             : "/tmp/imfb_download_data.bin";
     const std::lock_guard lock(inbox_->mutex);
-    inbox_->result = DialogResult{kind, path, {}};
+    inbox_->result = DialogResult{kind, path, {}, {}};
     return;
   }
 
@@ -198,7 +223,7 @@ void FileDialogs::finish_save(DialogKind /*kind*/, const std::string& /*path*/,
 
 void SDLCALL FileDialogs::on_answer(void* userdata, const char* const* files, int /*filter*/) {
   const std::unique_ptr<Request> request(static_cast<Request*>(userdata));
-  DialogResult result{request->kind, {}, {}};
+  DialogResult result{request->kind, {}, {}, {}};
   if (!files) {
     result.error = SDL_GetError();
   } else if (files[0]) {
