@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        preset: [debug, sanitize]
+        preset: [debug, sanitize, release]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -48,9 +48,6 @@ jobs:
     name: Web (Emscripten single-threaded)
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    permissions:
-      contents: read
-      pages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -74,8 +71,21 @@ jobs:
 
       - name: Verify Web artifacts
         run: |
-          for f in index.html index.js index.wasm index.data; do
+          for f in index.html index.js index.wasm index.data THIRD_PARTY_LICENSES.txt; do
             test -s "build/web/samples/sdl3/$f"
+          done
+          grep -qF 'href="THIRD_PARTY_LICENSES.txt"' build/web/samples/sdl3/index.html
+          for heading in \
+            '=== ImFlatBuffers ===' \
+            '=== FlatBuffers ===' \
+            '=== Dear ImGui ===' \
+            '=== ProggyClean (font embedded in Dear ImGui) ===' \
+            '=== ProggyForever (font embedded in Dear ImGui) ===' \
+            '=== SDL ===' \
+            '=== yuv2rgb (bundled with SDL) ===' \
+            '=== Emscripten runtime ===' \
+            '=== musl libc ==='; do
+            grep -qxF "$heading" build/web/samples/sdl3/THIRD_PARTY_LICENSES.txt
           done
           nix develop .#web -c bash -euo pipefail -c '
             binaryen_root="$(em-config BINARYEN_ROOT)"
@@ -87,12 +97,9 @@ jobs:
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
           mkdir -p _site
-          cp build/web/samples/sdl3/index.html _site/
-          cp build/web/samples/sdl3/index.js _site/
-          cp build/web/samples/sdl3/index.wasm _site/
-          cp build/web/samples/sdl3/index.data _site/
           touch _site/.nojekyll
-          for f in index.html index.js index.wasm index.data; do
+          for f in index.html index.js index.wasm index.data THIRD_PARTY_LICENSES.txt; do
+            cp "build/web/samples/sdl3/$f" _site/
             test -s "_site/$f"
           done
           test -e _site/.nojekyll
