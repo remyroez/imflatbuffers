@@ -52,12 +52,25 @@ std::optional<std::vector<std::uint8_t>> read_file(const std::string& path) {
   return std::vector<std::uint8_t>(first, first + size);
 }
 
-std::string stem_name(const std::string& path) {
+std::string base_name(const std::string& path) {
   const std::size_t slash = path.find_last_of("/\\");
-  std::string base = slash == std::string::npos ? path : path.substr(slash + 1);
+  return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+std::string stem_name(const std::string& path) {
+  std::string base = base_name(path);
   const std::size_t dot = base.find_last_of('.');
   if (dot != std::string::npos && dot > 0) base.resize(dot);
   return base.empty() ? "schema" : base;
+}
+
+// Reduces a file name reported by a browser to one that is safe to show and to
+// suggest for a download: no directories, no control characters.
+std::string safe_file_name(const std::string& name) {
+  std::string base = base_name(name);
+  std::erase_if(base, [](unsigned char c) { return c < 0x20 || c == 0x7f; });
+  if (base.empty() || base == "." || base == "..") return "upload";
+  return base;
 }
 
 void error_line(const std::string& text) {
@@ -97,6 +110,7 @@ Result<void> App::create_demo_document() {
   }
   document_.emplace(std::move(created).Value());
   active_schema_name_ = "demo";
+  active_data_name_.clear();
   return Result<void>::Success();
 }
 
@@ -131,7 +145,13 @@ void App::present_pending_dialog(SDL_Window* window) {
 }
 
 void App::draw_toolbar() {
+#ifdef __EMSCRIPTEN__
+  // A browser picker can vanish without an answer, so a pending one must not
+  // block the next request.
+  ImGui::BeginDisabled(requested_dialog_.has_value());
+#else
   ImGui::BeginDisabled(dialogs_.pending() || requested_dialog_.has_value());
+#endif
   if (ImGui::Button("Open schema...")) requested_dialog_ = DialogKind::OpenSchema;
   ImGui::SameLine();
   if (ImGui::Button("Open data...")) requested_dialog_ = DialogKind::OpenData;
@@ -223,44 +243,51 @@ void App::handle(const DialogResult& result) {
   message_.clear();
   error_.clear();
   switch (result.kind) {
-    case DialogKind::OpenSchema: open_schema(result.path); break;
-    case DialogKind::OpenData: open_data(result.path); break;
+    case DialogKind::OpenSchema: open_schema(result.path, result.display_name); break;
+    case DialogKind::OpenData: open_data(result.path, result.display_name); break;
     case DialogKind::SaveSchema:
     case DialogKind::SaveData: save(result.kind, result.path); break;
   }
 }
 
-void App::open_schema(const std::string& path) {
+void App::open_schema(const std::string& path, const std::string& display_name) {
   const auto schema = read_file(path);
   FileDialogs::after_open_read(path);
   if (!schema) {
     error_ = std::string("Open schema: ") + SDL_GetError();
     return;
   }
-  replace_document(Document::CreateEmpty(*schema, load_options()), path);
-  if (error_.empty() && path.rfind("/tmp/imfb_upload_", 0) != 0) {
-    active_schema_name_ = stem_name(path);
-  }
+  const std::string name = display_name.empty() ? path : safe_file_name(display_name);
+  if (!replace_document(Document::CreateEmpty(*schema, load_options()), name)) return;
+  active_schema_name_ = stem_name(name);
+  active_data_name_.clear();
 }
 
-void App::open_data(const std::string& path) {
+void App::open_data(const std::string& path, const std::string& display_name) {
   const auto data = read_file(path);
   FileDialogs::after_open_read(path);
   if (!data) {
     error_ = std::string("Open data: ") + SDL_GetError();
     return;
   }
-  replace_document(Document::Load(document_->SchemaBytes(), *data, load_options()), path);
+  const std::string uploaded =
+      display_name.empty() ? std::string() : safe_file_name(display_name);
+  if (!replace_document(Document::Load(document_->SchemaBytes(), *data, load_options()),
+                        uploaded.empty() ? path : uploaded)) {
+    return;
+  }
+  active_data_name_ = uploaded;
 }
 
-void App::replace_document(Result<Document> opened, const std::string& path) {
+bool App::replace_document(Result<Document> opened, const std::string& name) {
   if (!opened) {
     error_ = describe("Open", opened.Error());
-    return;
+    return false;
   }
   document_.emplace(std::move(opened).Value());
   rebuild_error_.clear();
-  message_ = "Opened " + path;
+  message_ = "Opened " + name;
+  return true;
 }
 
 void App::save(DialogKind kind, const std::string& path) {
@@ -272,7 +299,7 @@ void App::save(DialogKind kind, const std::string& path) {
   std::span<const std::uint8_t> bytes = document_->SchemaBytes();
   if (kind == DialogKind::SaveData) {
     // The baseline of a document from CreateEmpty can lack required fields,
-    // which load() would reject.
+    // which Load() would reject.
     if (const auto check = document_->Rebuild(); !check) {
       error_ = describe("Save data", check.Error());
       return;
@@ -284,11 +311,13 @@ void App::save(DialogKind kind, const std::string& path) {
     error_ = std::string("Save: ") + SDL_GetError();
     return;
   }
-  const std::string suggested =
-      active_schema_name_ + (kind == DialogKind::SaveSchema ? ".bfbs" : ".bin");
+  std::string suggested = active_schema_name_ + ".bfbs";
+  if (kind == DialogKind::SaveData) {
+    suggested = active_data_name_.empty() ? active_schema_name_ + ".bin" : active_data_name_;
+  }
   FileDialogs::finish_save(kind, path, suggested);
 #ifdef __EMSCRIPTEN__
-  message_ = "Downloaded " + suggested;
+  message_ = "Download started: " + suggested;
 #else
   message_ = "Saved " + path;
 #endif

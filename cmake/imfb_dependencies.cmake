@@ -7,8 +7,6 @@ include_guard(GLOBAL)
 include(FetchContent)
 
 set(IMFB_FLATBUFFERS_VERSION "25.12.19")
-set(IMFB_IMGUI_VERSION "1.93.1")
-set(IMFB_SDL_VERSION "3.4.22")
 
 # --- flatc -------------------------------------------------------------------
 
@@ -80,8 +78,7 @@ set(FLATBUFFERS_LIBCXX_WITH_CLANG OFF CACHE BOOL "" FORCE)
 
 FetchContent_Declare(flatbuffers
     GIT_REPOSITORY https://github.com/google/flatbuffers.git
-    GIT_TAG "v${IMFB_FLATBUFFERS_VERSION}"
-    GIT_SHALLOW TRUE
+    GIT_TAG 7e163021e59cca4f8e1e35a7c828b5c6b7915953 # v25.12.19
     SYSTEM)
 FetchContent_MakeAvailable(flatbuffers)
 
@@ -90,8 +87,7 @@ FetchContent_MakeAvailable(flatbuffers)
 # Upstream has no CMake project, so this only downloads the sources.
 FetchContent_Declare(imgui
     GIT_REPOSITORY https://github.com/ocornut/imgui.git
-    GIT_TAG "v${IMFB_IMGUI_VERSION}"
-    GIT_SHALLOW TRUE)
+    GIT_TAG 1ddd7ee13d12cf2663ca175141e38398fab39711) # v1.93.1
 FetchContent_MakeAvailable(imgui)
 
 # Platform and renderer backends are compiled by the sample, never here.
@@ -124,8 +120,7 @@ if(IMFB_BUILD_SAMPLE)
 
     FetchContent_Declare(SDL3
         GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-        GIT_TAG "release-${IMFB_SDL_VERSION}"
-        GIT_SHALLOW TRUE
+        GIT_TAG 4efb4a0d95e8187a77f2574d197e6843e483c5bf # release-3.4.22
         SYSTEM)
     FetchContent_MakeAvailable(SDL3)
 endif()

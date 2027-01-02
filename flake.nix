@@ -18,6 +18,8 @@
         pkgs = source.legacyPackages.${system};
       in {
         default = pkgs.mkShell {
+          # Applies to the entire default shell, including Release. The original reason
+          # is unknown. Reassess the need and scope with Linux build results.
           hardeningDisable = [ "fortify" ];
           nativeBuildInputs = with pkgs; [
             cmake

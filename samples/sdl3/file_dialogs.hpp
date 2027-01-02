@@ -15,19 +15,24 @@ struct DialogResult {
   DialogKind kind;
   std::string path;   // Empty when cancelled or failed.
   std::string error;  // Empty unless the dialog failed.
+  // The uploaded file's own name when `path` is a MEMFS staging file (Web open),
+  // otherwise empty. It comes from the browser, so treat it as untrusted.
+  std::string display_name;
 };
 
 // Asynchronous file selection/export, one at a time.
 // On native hosts, wraps SDL3's OS file dialogs (callbacks may run on another
 // thread, so only strings cross through Inbox).
 // On Emscripten, uses a browser <input type="file"> staged into MEMFS for open
-// and triggers a Blob download from MEMFS for save.
+// and triggers a Blob download from MEMFS for save. A browser does not always
+// report a dismissed picker, so there a new show() replaces an unfinished one.
 // All member functions belong to the main thread.
 class FileDialogs {
  public:
   FileDialogs();
 
-  // True from show() until poll() returns the answer.
+  // True from show() until poll() returns the answer. While it is true, native
+  // show() does nothing; the Web show() starts over.
   bool pending() const { return pending_; }
   void show(DialogKind kind, SDL_Window* window);
   std::optional<DialogResult> poll();

@@ -1,0 +1,12 @@
+namespace imfb.tests;
+
+enum Level : ubyte { Low = 1, High = 2 }
+
+table OptionalScalars {
+  count: int = null;
+  enabled: bool = null;
+  weight: float = null;
+  level: Level = null;
+}
+
+root_type OptionalScalars;

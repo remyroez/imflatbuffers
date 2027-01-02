@@ -202,8 +202,10 @@ bool fits_integer(const ValueType& type, T value) {
 // --- Edits -------------------------------------------------------------------
 
 // Makes the target and its absent ancestors present, then runs
-// apply(Node&, offset). New nodes are built aside and moved in last, so nothing
-// changes when an allocation fails. `apply` must give the same guarantee.
+// apply(Node&, offset), which returns whether it changed the node. New nodes are
+// built aside and moved in last, so nothing changes when an allocation fails.
+// `apply` must give the same guarantee. The document becomes dirty only if a node
+// was created or changed; an edit never makes a dirty document clean.
 template <typename Apply>
 Result<void> edit(State& state, std::string_view path, const Target& target, Apply&& apply) {
   if (target.tables > detail::max_nesting) {
@@ -230,17 +232,21 @@ Result<void> edit(State& state, std::string_view path, const Target& target, App
       node = &node->children[step.index];
     }
   }
-  apply(*node, target.offset);
+  const bool changed = apply(*node, target.offset);
+  if (!anchor && !changed) return Result<void>::Success();
   if (anchor) *anchor = std::move(fresh);
   state.dirty = true;
   return Result<void>::Success();
 }
 
+// Compares wire bytes, so replacing 0.0 with -0.0 is a change.
 Result<void> write_scalar(State& state, std::string_view path, const Target& target,
                           const Bytes& value) {
   return edit(state, path, target, [&](Node& node, std::size_t offset) {
-    std::copy(value.begin(), value.end(),
-              node.bytes.begin() + static_cast<Bytes::difference_type>(offset));
+    const auto stored = node.bytes.begin() + static_cast<Bytes::difference_type>(offset);
+    if (std::equal(value.begin(), value.end(), stored)) return false;
+    std::copy(value.begin(), value.end(), stored);
+    return true;
   });
 }
 
@@ -306,14 +312,14 @@ Result<Buffer> build(const State& state) {
   return Result<Buffer>::Success({std::move(bytes).Value(), state.options.SizePrefixed});
 }
 
-// Copies and verifies the schema. Shared by load and CreateEmpty.
+// Copies and verifies the schema. Shared by Load and CreateEmpty.
 Result<void> open_schema(State& state, std::span<const std::uint8_t> schema_bfbs) {
-  state.schema.assign(schema_bfbs.begin(), schema_bfbs.end());
   const Error broken{ImFbErrorCode_InvalidSchema, "the schema is not a valid .bfbs buffer"};
-  // The verifier asserts on larger input.
-  if (state.schema.size() >= static_cast<std::size_t>(FLATBUFFERS_MAX_BUFFER_SIZE)) {
+  // The verifier asserts on larger input. Checked before paying for the copy.
+  if (schema_bfbs.size() >= static_cast<std::size_t>(FLATBUFFERS_MAX_BUFFER_SIZE)) {
     return Result<void>::Failure(broken);
   }
+  state.schema.assign(schema_bfbs.begin(), schema_bfbs.end());
   flatbuffers::Verifier verifier(state.schema.data(), state.schema.size());
   if (!reflection::VerifySchemaBuffer(verifier)) return Result<void>::Failure(broken);
   auto model = detail::compile_schema(*reflection::GetSchema(state.schema.data()));
@@ -342,6 +348,10 @@ Result<Document> Document::Load(std::span<const std::uint8_t> schema_bfbs,
     impl->options = options;
     if (auto opened = open_schema(*impl, schema_bfbs); !opened) {
       return Result<Document>::Failure(opened.Error());
+    }
+    // verify_buffer checks this too, but only after the copy.
+    if (data.size() >= static_cast<std::size_t>(FLATBUFFERS_MAX_BUFFER_SIZE)) {
+      return Result<Document>::Failure({ImFbErrorCode_InvalidBuffer, "the buffer is too large"});
     }
     impl->baseline.assign(data.begin(), data.end());
     const auto& schema = *reflection::GetSchema(impl->schema.data());
@@ -391,7 +401,7 @@ void Document::Revert() {
         detail::decode_buffer(impl_->model, impl_->baseline, impl_->options.SizePrefixed);
     impl_->dirty = false;
   } catch (...) {
-    // Out of memory: the edits stay, and dirty() still reports them.
+    // Out of memory: the edits stay, and IsDirty() still reports them.
   }
 }
 
@@ -437,11 +447,11 @@ Result<void> Document::Clear(std::string_view path) {
       return Result<void>::Failure(
           path_error(ImFbErrorCode_RequiredField, path, "the field is required"));
     }
-    if (target.node) {
-      return edit(*impl_, path, target, [](Node& node, std::size_t) { node = Node{}; });
-    }
-    impl_->dirty = true;
-    return Result<void>::Success();
+    if (!target.node) return Result<void>::Success();
+    return edit(*impl_, path, target, [](Node& node, std::size_t) {
+      node = Node{};
+      return true;
+    });
   });
 }
 
@@ -453,7 +463,7 @@ Result<void> Document::SetPresent(std::string_view path) {
       return Result<void>::Failure(
           path_error(ImFbErrorCode_TypeMismatch, path, "only a table field can be absent"));
     }
-    return edit(*impl_, path, target.Value(), [](Node&, std::size_t) {});
+    return edit(*impl_, path, target.Value(), [](Node&, std::size_t) { return false; });
   });
 }
 
@@ -551,8 +561,11 @@ Result<void> Document::SetString(std::string_view path, std::string_view value) 
     auto target = resolve_writable(*impl_, path, ImFbFieldKind_String);
     if (!target) return Result<void>::Failure(target.Error());
     Bytes bytes(value);
-    return edit(*impl_, path, target.Value(),
-                [&](Node& node, std::size_t) { node.bytes = std::move(bytes); });
+    return edit(*impl_, path, target.Value(), [&](Node& node, std::size_t) {
+      if (node.bytes == bytes) return false;
+      node.bytes = std::move(bytes);
+      return true;
+    });
   });
 }
 
@@ -627,6 +640,7 @@ Result<void> Document::VectorResize(std::string_view path, std::size_t size) {
     // New elements sit one table deeper than the vector.
     if (element.kind == ImFbFieldKind_Table && size > 0) ++target.tables;
     return edit(*impl_, path, target, [&](Node& node, std::size_t) {
+      if (size == detail::vector_count(node, element)) return false;
       if (element.is_inline()) {
         node.bytes.resize(size * element.size, '\0');
       } else if (size <= node.children.size()) {
@@ -639,6 +653,7 @@ Result<void> Document::VectorResize(std::string_view path, std::size_t size) {
         node.children.reserve(size);
         std::move(added.begin(), added.end(), std::back_inserter(node.children));
       }
+      return true;
     });
   });
 }
@@ -654,6 +669,7 @@ Result<void> Document::VectorErase(std::string_view path, std::size_t index) {
       } else {
         node.children.erase(node.children.begin() + static_cast<std::ptrdiff_t>(index));
       }
+      return true;
     });
   });
 }
@@ -664,7 +680,7 @@ Result<void> Document::VectorSwap(std::string_view path, std::size_t a, std::siz
     if (!target) return Result<void>::Failure(target.Error());
     const ValueType& element = target.Value().element();
     return edit(*impl_, path, target.Value(), [&](Node& node, std::size_t) {
-      if (a == b) return;
+      if (a == b) return false;
       if (element.is_inline()) {
         char* const bytes = node.bytes.data();
         std::swap_ranges(bytes + a * element.size, bytes + (a + 1) * element.size,
@@ -672,6 +688,7 @@ Result<void> Document::VectorSwap(std::string_view path, std::size_t a, std::siz
       } else {
         std::swap(node.children[a], node.children[b]);
       }
+      return true;
     });
   });
 }

@@ -72,4 +72,36 @@ if(EMSCRIPTEN)
         "-sEXPORTED_RUNTIME_METHODS=FS,UTF8ToString,ccall"
         "--shell-file=${CMAKE_CURRENT_SOURCE_DIR}/shell.html"
         "--preload-file=${imfb_sample_schema_out_dir}@/schemas")
+
+    # THIRD_PARTY_LICENSES.txt is published next to index.html. It is assembled
+    # from the fetched sources and the Emscripten SDK, never copied by hand.
+    set(imfb_licenses_txt "${CMAKE_CURRENT_BINARY_DIR}/THIRD_PARTY_LICENSES.txt")
+    set(imfb_license_inputs
+        "PROJECT_LICENSE=${PROJECT_SOURCE_DIR}/LICENSE"
+        "FLATBUFFERS_LICENSE=${flatbuffers_SOURCE_DIR}/LICENSE"
+        "IMGUI_LICENSE=${imgui_SOURCE_DIR}/LICENSE.txt"
+        "IMGUI_DRAW=${imgui_SOURCE_DIR}/imgui_draw.cpp"
+        "SDL_LICENSE=${sdl3_SOURCE_DIR}/LICENSE.txt"
+        "YUV2RGB_LICENSE=${sdl3_SOURCE_DIR}/src/video/yuv2rgb/LICENSE"
+        "EMSCRIPTEN_LICENSE=${EMSCRIPTEN_ROOT_PATH}/LICENSE"
+        "MUSL_COPYRIGHT=${EMSCRIPTEN_ROOT_PATH}/system/lib/libc/musl/COPYRIGHT")
+    set(imfb_license_arguments "")
+    set(imfb_license_files "")
+    foreach(imfb_input IN LISTS imfb_license_inputs)
+        string(REGEX REPLACE "^[^=]+=" "" imfb_license_file "${imfb_input}")
+        if(NOT EXISTS "${imfb_license_file}")
+            message(FATAL_ERROR "License source is missing: ${imfb_license_file}")
+        endif()
+        list(APPEND imfb_license_arguments "-D${imfb_input}")
+        list(APPEND imfb_license_files "${imfb_license_file}")
+    endforeach()
+    add_custom_command(
+        OUTPUT "${imfb_licenses_txt}"
+        COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${imfb_licenses_txt}" ${imfb_license_arguments}
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/collect_licenses.cmake"
+        DEPENDS ${imfb_license_files} "${CMAKE_CURRENT_SOURCE_DIR}/collect_licenses.cmake"
+        COMMENT "Collecting THIRD_PARTY_LICENSES.txt"
+        VERBATIM)
+    add_custom_target(imfb_sample_licenses DEPENDS "${imfb_licenses_txt}")
+    add_dependencies(imfb_sample imfb_sample_licenses)
 endif()

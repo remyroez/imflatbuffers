@@ -1,9 +1,11 @@
 set(schema_dir "${CMAKE_CURRENT_BINARY_DIR}/schemas")
 set(schemas
     "${PROJECT_SOURCE_DIR}/schemas/demo.fbs"
+    "${PROJECT_SOURCE_DIR}/schemas/notes.fbs"
     schemas/coverage.fbs
     schemas/current.fbs
     schemas/legacy.fbs
+    schemas/optional.fbs
     schemas/union.fbs
     schemas/union_vector.fbs
     schemas/fixed_array.fbs)

@@ -135,14 +135,15 @@ nix develop .#web -c cmake --build build/web
 python3 -m http.server 8765 --bind 127.0.0.1 --directory build/web/samples/sdl3
 ```
 
-* Uses `samples/sdl3/shell.html` and outputs `index.html`, `index.js`, `index.wasm` (~1.6 MB), and `index.data` (all 5 sample `.bfbs` schemas preloaded into `MEMFS` at `/schemas/`).
+* Uses `samples/sdl3/shell.html` and outputs `index.html`, `index.js`, `index.wasm` (~1.6 MB), `index.data` (all 5 sample `.bfbs` schemas preloaded into `MEMFS` at `/schemas/`), and `THIRD_PARTY_LICENSES.txt` (generated at build time by `samples/sdl3/collect_licenses.cmake` covering ImFlatBuffers, FlatBuffers, Dear ImGui + embedded ProggyClean/ProggyForever fonts, SDL3 + bundled `yuv2rgb`, Emscripten runtime, and musl libc, linked via the **Licenses** link in the bottom-right corner).
 * Adds a **Load sample schema...** dropdown to switch between `demo.bfbs`, `scalars.bfbs`, `notes.bfbs`, `settings.bfbs`, and `unsupported_union.bfbs`.
-* Uses a browser `<input type="file">` staged into `MEMFS` for **Open schema...** / **Open data...** and triggers a Blob download for **Save schema...** / **Save data...**.
-* CI and GitHub Pages workflows live in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) and [`.github/workflows/pages.yml`](../../.github/workflows/pages.yml).
+* Uses a browser `<input type="file">` staged into `MEMFS` for **Open schema...** / **Open data...** (preserving the original uploaded filename, discarding any stale picker on re-click to prevent lock-ups, and rejecting files over 16 MiB as an accidental-upload guard for trusted demo inputs) and triggers a Blob download (`Download started: ...`) for **Save schema...** / **Save data...**.
+* Unified CI and GitHub Pages deployment live in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) (deploying to `https://remyroez.github.io/imflatbuffers/` only after Linux `debug`/`sanitize`/`release`, `Web`, and `gitleaks` all pass on `main`).
 
 ## Scope and Platform Notes
 
 * **Verified on:**
-  * macOS (arm64, Nix Flake `default` shell) — Debug / ASan+UBSan builds, interactive editing, and open/save across the bundled schemas.
-  * Emscripten `6.0.9` (`nix develop .#web`, single-threaded) — build, local browser rendering with `crossOriginIsolated === false`, preloaded schema switching (`notes.bfbs`, `unsupported_union.bfbs`), zero console errors.
-* **Not yet verified:** Linux, Windows, native `Release` builds, interactive browser `<input type="file">` / download clicks, CI execution on GitHub Actions, and live GitHub Pages hosting (`https://remyroez.github.io/imflatbuffers/`).
+  * macOS (arm64, Nix Flake `default` shell) — `debug` / `sanitize` / `release` builds, interactive editing, and open/save across the bundled schemas.
+  * Linux (x86_64, GitHub Actions CI) — `debug` / `sanitize` / `release` builds and linking, single-threaded Emscripten build (`THIRD_PARTY_LICENSES.txt` + `wasm-opt`), and live GitHub Pages deployment (`https://remyroez.github.io/imflatbuffers/`).
+  * Desktop Web browser (manual check on 2027-01-02, 1 browser) — `Open schema...` / `Open data...`, cancel recovery, `Save data...` / `Save schema...`, unmodified re-save byte match, `Size-prefixed`, `notes.bfbs` required-field guard, `Licenses` link, and zero console errors.
+* **Not yet verified:** Windows, additional desktop browsers (e.g., Firefox / Safari beyond the tested browser), and mobile browsers.

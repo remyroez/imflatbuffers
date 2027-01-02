@@ -18,8 +18,8 @@ struct State {
   std::vector<std::uint8_t> baseline;
   Node root;
   bool dirty = false;
-  // An edit that failed in a draw() whose other edits succeeded. That call had
-  // to report `edited`, so a later one reports this.
+  // An edit that failed in a Draw() whose other edits succeeded. That call had
+  // to report `Edited`, so a later one reports this.
   Result<void> unreported = Result<void>::Success();
 };
 

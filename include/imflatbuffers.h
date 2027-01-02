@@ -69,7 +69,8 @@ class Result {
     RequireValue();
     return *value_;
   }
-  T&& Value() && {
+  // By value, so that `for (auto& x : f().Value())` does not dangle.
+  T Value() && {
     RequireValue();
     return std::move(*value_);
   }
@@ -164,6 +165,8 @@ struct FieldView {
 };
 
 struct DrawResult {
+  // An edit was applied successfully. Independent of Document::IsDirty(): the
+  // edit may have left the value as it was.
   bool Edited = false;
 };
 
@@ -193,6 +196,9 @@ class Document {
                                       LoadOptions options);
 
   const LoadOptions& Options() const;
+  // Whether there are edits that Revert() would discard. A successful call that
+  // changes nothing, such as setting the value a present field already has, does
+  // not set this. Undoing an edit by hand does not clear it.
   bool IsDirty() const noexcept;
   // Discards edits made since Load, CreateEmpty, or the last successful
   // RebuildAndCommit.
@@ -207,12 +213,17 @@ class Document {
   Result<Buffer> RebuildAndCommit();
 
   std::span<const std::uint8_t> SchemaBytes() const;
+  // The bytes of the last Load, CreateEmpty, or successful RebuildAndCommit.
+  // Right after CreateEmpty() every root field is absent, so Load() rejects these
+  // bytes if the root table has a (required) field. To save a document, use the
+  // buffer returned by Rebuild() or RebuildAndCommit() instead.
   std::span<const std::uint8_t> BaselineBytes() const;
 
   Result<ImFbPresence> Presence(std::string_view path) const;
   Result<void> Clear(std::string_view path);
   Result<void> SetPresent(std::string_view path);
 
+  // An absent optional scalar (`= null`) reads as zero; Presence() tells it apart.
   Result<bool> GetBool(std::string_view path) const;
   Result<void> SetBool(std::string_view path, bool value);
   Result<std::int64_t> GetInt(std::string_view path) const;
